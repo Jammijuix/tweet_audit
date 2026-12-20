@@ -3,18 +3,42 @@
 @source "../components";
 
 :root {
+  --surface-deep: #f4f4f5;
+  --surface-page: #fafafa;
+  --surface-card: #ffffff;
+  --surface-raised: #f4f4f5;
+  --surface-hover: #ececef;
+  --hairline: rgba(23, 23, 23, 0.08);
+  --hairline-strong: rgba(23, 23, 23, 0.16);
+  --text-primary: #171717;
+  --text-secondary: #525252;
+  --text-muted: #737373;
+  --accent-fill: #171717;
+  --accent-fill-hover: #2b2b2b;
+  --accent-ink: #ffffff;
+  --positive: #16a34a;
+  --negative: #dc2626;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+
+.dark {
   --surface-deep: #0f0f10;
   --surface-page: #141415;
   --surface-card: #19191b;
   --surface-raised: #232325;
+  --surface-hover: #2c2c2f;
   --hairline: rgba(237, 237, 237, 0.08);
-  --hairline-strong: rgba(237, 237, 237, 0.14);
+  --hairline-strong: rgba(237, 237, 237, 0.16);
   --text-primary: #ededed;
   --text-secondary: #a1a1a6;
   --text-muted: #85858b;
+  --accent-fill: #ededed;
+  --accent-fill-hover: #ffffff;
+  --accent-ink: #141415;
   --positive: #4cc38a;
   --negative: #e5484d;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: dark;
 }
 
 @theme inline {

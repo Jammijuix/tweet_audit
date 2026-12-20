@@ -102,3 +102,5 @@ export interface LoadedSessionArchive {
 export type BackendStatus = "checking" | "online" | "offline";
 
 export type SortOption = "confidence_desc" | "newest" | "oldest";
+
+export type ThemeMode = "light" | "system" | "dark";
