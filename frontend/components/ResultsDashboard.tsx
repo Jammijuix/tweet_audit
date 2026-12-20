@@ -147,10 +147,10 @@ export function ResultsDashboard({
       {/* Header row + actions */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.02em] text-[#ededed]">
+          <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.02em] text-[var(--text-primary)]">
             Flagged posts
           </h1>
-          <p className="text-[14px] text-[#a1a1a6] tabular-nums">
+          <p className="text-[14px] text-[var(--text-secondary)] tabular-nums">
             {isAuditing
               ? `${totalAudited.toLocaleString()} of ${totalTarget.toLocaleString()} reviewed${statusNote ? ` · ${statusNote}` : ""}`
               : isPaused
@@ -167,16 +167,16 @@ export function ResultsDashboard({
               type="button"
               onClick={handleOpenNextOnX}
               disabled={pendingToDelete.length === 0}
-              className="h-9 px-3.5 rounded-[8px] border border-[rgba(237,237,237,0.12)] bg-[#19191b] hover:bg-[#232325] disabled:opacity-40 text-[13px] font-medium text-[#ededed] inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+              className="h-9 px-3.5 rounded-[8px] border border-[var(--hairline-strong)] bg-[var(--surface-card)] hover:bg-[var(--surface-raised)] disabled:opacity-40 text-[13px] font-medium text-[var(--text-primary)] inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
             >
               Open next on X
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#a1a1a6]" strokeWidth={1.5} />
+              <ArrowUpRight className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
             </button>
             <button
               type="button"
               onClick={handleDownloadCleanupCsv}
               disabled={pendingToDelete.length === 0}
-              className="h-9 px-3.5 rounded-[8px] bg-[#ededed] hover:bg-white disabled:opacity-40 text-[13px] font-medium text-[#141415] inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
+              className="h-9 px-3.5 rounded-[8px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] disabled:opacity-40 text-[13px] font-medium text-[var(--accent-ink)] inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
               Export CSV
@@ -184,7 +184,7 @@ export function ResultsDashboard({
             <button
               type="button"
               onClick={handleDownloadFullReportCsv}
-              className="h-9 px-3 rounded-[8px] text-[13px] text-[#85858b] hover:text-[#ededed] transition-colors duration-150 cursor-pointer"
+              className="h-9 px-3 rounded-[8px] text-[13px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors duration-150 cursor-pointer"
             >
               Full report
             </button>
@@ -192,44 +192,44 @@ export function ResultsDashboard({
         )}
       </div>
 
-      {/* Stat row (numbers only, hairline separated) */}
+      {/* Stat row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="rounded-[12px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-5 py-4 space-y-2">
-          <p className="text-xs text-[#85858b]">Flagged</p>
-          <p className="text-[28px] leading-none font-medium text-[#ededed] tabular-nums">
+        <div className="rounded-[12px] border border-[var(--hairline)] bg-[var(--surface-card)] px-5 py-4 space-y-2">
+          <p className="text-xs text-[var(--text-muted)]">Flagged</p>
+          <p className="text-[28px] leading-none font-medium text-[var(--text-primary)] tabular-nums">
             {tweets.length.toLocaleString()}
           </p>
         </div>
-        <div className="rounded-[12px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-5 py-4 space-y-2">
-          <p className="text-xs text-[#85858b]">Pending</p>
-          <p className="text-[28px] leading-none font-medium text-[#ededed] tabular-nums">
+        <div className="rounded-[12px] border border-[var(--hairline)] bg-[var(--surface-card)] px-5 py-4 space-y-2">
+          <p className="text-xs text-[var(--text-muted)]">Pending</p>
+          <p className="text-[28px] leading-none font-medium text-[var(--text-primary)] tabular-nums">
             {pendingToDelete.length.toLocaleString()}
           </p>
         </div>
-        <div className="rounded-[12px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-5 py-4 space-y-2">
-          <p className="text-xs text-[#85858b]">Deleted</p>
-          <p className="text-[28px] leading-none font-medium text-[#4cc38a] tabular-nums">
+        <div className="rounded-[12px] border border-[var(--hairline)] bg-[var(--surface-card)] px-5 py-4 space-y-2">
+          <p className="text-xs text-[var(--text-muted)]">Deleted</p>
+          <p className="text-[28px] leading-none font-medium text-[var(--positive)] tabular-nums">
             {deletedIds.size.toLocaleString()}
           </p>
         </div>
-        <div className="rounded-[12px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-5 py-4 space-y-2">
-          <p className="text-xs text-[#85858b]">Kept</p>
-          <p className="text-[28px] leading-none font-medium text-[#a1a1a6] tabular-nums">
+        <div className="rounded-[12px] border border-[var(--hairline)] bg-[var(--surface-card)] px-5 py-4 space-y-2">
+          <p className="text-xs text-[var(--text-muted)]">Kept</p>
+          <p className="text-[28px] leading-none font-medium text-[var(--text-secondary)] tabular-nums">
             {keptIds.size.toLocaleString()}
           </p>
         </div>
       </div>
 
-      {/* Progress strip while scanning */}
+      {/* Progress strip */}
       {(isAuditing || isPaused || totalTarget > 0) && (
         <div className="space-y-2">
-          <div className="h-1 w-full rounded-full bg-[#232325] overflow-hidden">
+          <div className="h-1 w-full rounded-full bg-[var(--surface-raised)] overflow-hidden">
             <div
-              className="h-full bg-[#ededed] origin-left transition-transform duration-300"
+              className="h-full bg-[var(--accent-fill)] origin-left transition-transform duration-300"
               style={{ transform: `scaleX(${progressPct / 100})` }}
             />
           </div>
-          <div className="flex justify-between text-xs font-mono text-[#85858b] tabular-nums">
+          <div className="flex justify-between text-xs font-mono text-[var(--text-muted)] tabular-nums">
             <span>{progressPct}% complete</span>
             <span>
               {totalAudited.toLocaleString()} / {totalTarget.toLocaleString()}
@@ -240,9 +240,9 @@ export function ResultsDashboard({
 
       {tweets.length === 0 ? (
         !isAuditing && (
-          <div className="rounded-[12px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] py-16 px-6 text-center space-y-1.5">
-            <p className="text-[15px] font-medium text-[#ededed]">No flagged posts</p>
-            <p className="text-[13px] text-[#85858b]">
+          <div className="rounded-[12px] border border-[var(--hairline)] bg-[var(--surface-card)] py-16 px-6 text-center space-y-1.5">
+            <p className="text-[15px] font-medium text-[var(--text-primary)]">No flagged posts</p>
+            <p className="text-[13px] text-[var(--text-muted)]">
               Every reviewed tweet passed under this persona
             </p>
           </div>
@@ -253,7 +253,7 @@ export function ResultsDashboard({
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
               <Search
-                className="h-4 w-4 text-[#85858b] absolute left-3 top-1/2 -translate-y-1/2"
+                className="h-4 w-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2"
                 strokeWidth={1.5}
               />
               <input
@@ -264,7 +264,7 @@ export function ResultsDashboard({
                   setPage(1);
                 }}
                 placeholder="Search"
-                className="w-full h-9 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] pl-9 pr-3 text-[13px] text-[#ededed] placeholder:text-[#85858b] focus:outline-none focus:border-[rgba(237,237,237,0.24)]"
+                className="w-full h-9 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] pl-9 pr-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--hairline-strong)]"
               />
             </div>
 
@@ -272,7 +272,7 @@ export function ResultsDashboard({
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
               aria-label="Sort flagged posts"
-              className="h-9 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-3 text-[13px] text-[#ededed] focus:outline-none focus:border-[rgba(237,237,237,0.24)]"
+              className="h-9 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[13px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--hairline-strong)] cursor-pointer"
             >
               <option value="confidence_desc">Highest confidence</option>
               <option value="newest">Newest first</option>
@@ -290,8 +290,8 @@ export function ResultsDashboard({
                 }}
                 className={`h-7 px-3 rounded-[6px] text-xs transition-colors duration-150 cursor-pointer tabular-nums ${
                   activeCategory === "all"
-                    ? "bg-[#232325] text-[#ededed] font-medium"
-                    : "text-[#85858b] hover:text-[#ededed] hover:bg-[#19191b]"
+                    ? "bg-[var(--surface-raised)] text-[var(--text-primary)] font-medium"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-card)]"
                 }`}
               >
                 All ({tweets.length})
@@ -306,8 +306,8 @@ export function ResultsDashboard({
                   }}
                   className={`h-7 px-3 rounded-[6px] text-xs transition-colors duration-150 cursor-pointer tabular-nums ${
                     activeCategory === cat
-                      ? "bg-[#232325] text-[#ededed] font-medium"
-                      : "text-[#85858b] hover:text-[#ededed] hover:bg-[#19191b]"
+                      ? "bg-[var(--surface-raised)] text-[var(--text-primary)] font-medium"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-card)]"
                   }`}
                 >
                   {formatCategoryLabel(cat)} ({count})
@@ -317,9 +317,9 @@ export function ResultsDashboard({
           )}
 
           {/* Spacious editorial review list */}
-          <div className="rounded-[12px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] divide-y divide-[rgba(237,237,237,0.08)]">
+          <div className="rounded-[12px] border border-[var(--hairline)] bg-[var(--surface-card)] divide-y divide-[var(--hairline)]">
             {pagedTweets.length === 0 ? (
-              <p className="text-[13px] text-[#85858b] text-center py-12">
+              <p className="text-[13px] text-[var(--text-muted)] text-center py-12">
                 No flagged posts match your filter
               </p>
             ) : (
@@ -337,22 +337,22 @@ export function ResultsDashboard({
                     {/* Meta row */}
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                        <span className="inline-flex items-center gap-1.5 text-[#ededed] font-medium">
+                        <span className="inline-flex items-center gap-1.5 text-[var(--text-primary)] font-medium">
                           <span
                             className={`h-1.5 w-1.5 rounded-full ${
                               isDeleted
-                                ? "bg-[#4cc38a]"
+                                ? "bg-[var(--positive)]"
                                 : isKept
-                                  ? "bg-[#85858b]"
-                                  : "bg-[#e5484d]"
+                                  ? "bg-[var(--text-muted)]"
+                                  : "bg-[var(--negative)]"
                             }`}
                           />
                           {formatCategoryLabel(tweet.category)}
                         </span>
-                        <span className="font-mono text-[#85858b] tabular-nums">
+                        <span className="font-mono text-[var(--text-muted)] tabular-nums">
                           {confidencePct}%
                         </span>
-                        <span className="font-mono text-[#85858b] tabular-nums">
+                        <span className="font-mono text-[var(--text-muted)] tabular-nums">
                           {formatTweetDate(tweet.created_at)}
                         </span>
                       </div>
@@ -363,8 +363,8 @@ export function ResultsDashboard({
                           onClick={() => onToggleKeep(tweet.id)}
                           className={`h-8 px-3 rounded-[8px] text-xs transition-colors duration-150 cursor-pointer ${
                             isKept
-                              ? "bg-[#232325] text-[#ededed] font-medium"
-                              : "text-[#85858b] hover:text-[#ededed] hover:bg-[#232325]"
+                              ? "bg-[var(--surface-raised)] text-[var(--text-primary)] font-medium"
+                              : "text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-raised)]"
                           }`}
                         >
                           {isKept ? "Kept" : "Keep"}
@@ -375,8 +375,8 @@ export function ResultsDashboard({
                           onClick={() => onToggleDeleted(tweet.id)}
                           className={`h-8 px-3 rounded-[8px] border text-xs inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer ${
                             isDeleted
-                              ? "border-[#4cc38a]/30 bg-[#4cc38a]/10 text-[#4cc38a] font-medium"
-                              : "border-[rgba(237,237,237,0.08)] bg-[#141415] text-[#a1a1a6] hover:text-[#ededed] hover:border-[rgba(237,237,237,0.18)]"
+                              ? "border-[var(--positive)]/30 bg-[var(--positive)]/10 text-[var(--positive)] font-medium"
+                              : "border-[var(--hairline)] bg-[var(--surface-page)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--hairline-strong)]"
                           }`}
                         >
                           {isDeleted && <Check className="h-3.5 w-3.5" strokeWidth={1.5} />}
@@ -387,21 +387,21 @@ export function ResultsDashboard({
                           href={tweet.tweet_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="h-8 px-3 rounded-[8px] border border-[rgba(237,237,237,0.12)] bg-[#232325] hover:bg-[#2c2c2f] text-xs font-medium text-[#ededed] inline-flex items-center gap-1.5 transition-colors duration-150"
+                          className="h-8 px-3 rounded-[8px] border border-[var(--hairline-strong)] bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] text-xs font-medium text-[var(--text-primary)] inline-flex items-center gap-1.5 transition-colors duration-150"
                         >
                           Open on X
-                          <ExternalLink className="h-3 w-3 text-[#a1a1a6]" strokeWidth={1.5} />
+                          <ExternalLink className="h-3 w-3 text-[var(--text-secondary)]" strokeWidth={1.5} />
                         </a>
                       </div>
                     </div>
 
-                    {/* Tweet body — calm, generous reading line */}
-                    <p className="text-[15px] leading-[1.6] text-[#ededed] max-w-[68ch] whitespace-pre-wrap break-words">
+                    {/* Tweet body */}
+                    <p className="text-[15px] leading-[1.6] text-[var(--text-primary)] max-w-[68ch] whitespace-pre-wrap break-words">
                       {tweet.text}
                     </p>
 
                     {/* Rationale */}
-                    <p className="text-[13px] leading-[1.5] text-[#a1a1a6] max-w-[68ch]">
+                    <p className="text-[13px] leading-[1.5] text-[var(--text-secondary)] max-w-[68ch]">
                       {tweet.reason}
                     </p>
                   </article>
@@ -411,7 +411,7 @@ export function ResultsDashboard({
           </div>
 
           {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-2 text-xs text-[#85858b] tabular-nums">
+            <div className="flex items-center justify-between pt-2 text-xs text-[var(--text-muted)] tabular-nums">
               <span>
                 Page {safePage} of {totalPages}
               </span>
@@ -420,7 +420,7 @@ export function ResultsDashboard({
                   type="button"
                   disabled={safePage <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="h-8 px-3 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] text-[#ededed] disabled:opacity-40 cursor-pointer"
+                  className="h-8 px-3 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
                 >
                   Previous
                 </button>
@@ -428,7 +428,7 @@ export function ResultsDashboard({
                   type="button"
                   disabled={safePage >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="h-8 px-3 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] text-[#ededed] disabled:opacity-40 cursor-pointer"
+                  className="h-8 px-3 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
                 >
                   Next
                 </button>

@@ -24,11 +24,13 @@ import {
   type FlaggedTweet,
   type ParsedTweet,
   type PersonaId,
+  type ThemeMode,
 } from "@/lib/types";
 
 const BARE_TCO_REGEX = /^(?:https?:\/\/t\.co\/\S+\s*)+$/i;
 const AUTO_CONCURRENCY = 1;
 const WAVE_COOLDOWN_MS = 2500;
+const THEME_STORAGE_KEY = "tweetaudit_theme";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -36,8 +38,18 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
+function applyThemeClass(mode: ThemeMode) {
+  const prefersDark =
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const isDark = mode === "dark" || (mode === "system" && prefersDark);
+  document.documentElement.classList.toggle("dark", isDark);
+}
+
 export default function AuditPage() {
   const [backendStatus, setBackendStatus] = useState<BackendStatus>("checking");
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
+  const [themeMode, setThemeMode] = useState<ThemeMode>("system");
 
   const [archiveSummary, setArchiveSummary] = useState<ArchiveSummary | null>(null);
   const [originalTweets, setOriginalTweets] = useState<ParsedTweet[]>([]);
@@ -75,6 +87,39 @@ export default function AuditPage() {
   const flaggedTweetsRef = useRef<FlaggedTweet[]>([]);
   const deletedIdsRef = useRef<Set<string>>(new Set());
   const keptIdsRef = useRef<Set<string>>(new Set());
+
+  // Sync saved theme preference and watch OS theme changes when set to "system"
+  useEffect(() => {
+    let ignore = false;
+    async function initTheme() {
+      const stored = window.localStorage.getItem(THEME_STORAGE_KEY) as ThemeMode | null;
+      const initial: ThemeMode =
+        stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
+      if (!ignore) {
+        setThemeMode(initial);
+        applyThemeClass(initial);
+      }
+    }
+    void initTheme();
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    applyThemeClass(themeMode);
+    if (themeMode !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const listener = () => applyThemeClass("system");
+    mq.addEventListener("change", listener);
+    return () => mq.removeEventListener("change", listener);
+  }, [themeMode]);
+
+  const handleChangeTheme = (mode: ThemeMode) => {
+    setThemeMode(mode);
+    window.localStorage.setItem(THEME_STORAGE_KEY, mode);
+    applyThemeClass(mode);
+  };
 
   useEffect(() => {
     auditedIdsRef.current = auditedIds;
@@ -433,130 +478,140 @@ export default function AuditPage() {
       : remainingTweetsToAudit.length;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#141415]">
+    <div className="min-h-screen flex flex-col bg-[var(--surface-page)]">
       <HeaderBar
         backendStatus={backendStatus}
         hasSessionData={Boolean(archiveSummary)}
+        isSidebarOpen={isSidebarOpen}
+        themeMode={themeMode}
+        onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
+        onChangeTheme={handleChangeTheme}
         onRetryHealth={checkBackendHealth}
         onClearSession={handleClearSession}
       />
 
       <div className="flex-1 max-w-[1440px] w-full mx-auto px-6 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-8 items-start">
-          {/* Left control rail */}
-          <aside className="space-y-6 lg:sticky lg:top-20">
-            <UploadDropzone
-              summary={archiveSummary}
-              extractingStatus={extractingStatus}
-              error={fileError}
-              disabled={isAuditing}
-              onSelectFiles={handleSelectFiles}
-              onClearFile={handleClearSession}
-            />
+        <div
+          className={`grid grid-cols-1 gap-8 items-start ${
+            isSidebarOpen ? "lg:grid-cols-[300px_minmax(0,1fr)]" : "lg:grid-cols-1"
+          }`}
+        >
+          {/* Collapsible left control rail */}
+          {isSidebarOpen && (
+            <aside className="space-y-6 lg:sticky lg:top-20">
+              <UploadDropzone
+                summary={archiveSummary}
+                extractingStatus={extractingStatus}
+                error={fileError}
+                disabled={isAuditing}
+                onSelectFiles={handleSelectFiles}
+                onClearFile={handleClearSession}
+              />
 
-            <AuditConfigPanel
-              selectedPersona={selectedPersona}
-              onSelectPersona={setSelectedPersona}
-              startDate={startDate}
-              endDate={endDate}
-              earliestDate={archiveSummary?.earliestDateIso ?? null}
-              latestDate={archiveSummary?.latestDateIso ?? null}
-              onChangeDateRange={(s, e) => {
-                setStartDate(s);
-                setEndDate(e);
-              }}
-              rangeCount={filteredTweetsInRange.length}
-              remainingCount={remainingTweetsToAudit.length}
-              savedAuditedCount={auditedIds.size}
-              skipAlreadyAudited={skipAlreadyAudited}
-              onToggleSkipAlreadyAudited={setSkipAlreadyAudited}
-              onResetSavedHistory={handleResetSavedHistory}
-              skipLinkOnly={skipLinkOnly}
-              onToggleSkipLinkOnly={setSkipLinkOnly}
-              sampleLimit={sampleLimit}
-              onChangeLimit={setSampleLimit}
-              username={username}
-              onChangeUsername={setUsername}
-              disabled={isAuditing}
-            />
+              <AuditConfigPanel
+                selectedPersona={selectedPersona}
+                onSelectPersona={setSelectedPersona}
+                startDate={startDate}
+                endDate={endDate}
+                earliestDate={archiveSummary?.earliestDateIso ?? null}
+                latestDate={archiveSummary?.latestDateIso ?? null}
+                onChangeDateRange={(s, e) => {
+                  setStartDate(s);
+                  setEndDate(e);
+                }}
+                rangeCount={filteredTweetsInRange.length}
+                remainingCount={remainingTweetsToAudit.length}
+                savedAuditedCount={auditedIds.size}
+                skipAlreadyAudited={skipAlreadyAudited}
+                onToggleSkipAlreadyAudited={setSkipAlreadyAudited}
+                onResetSavedHistory={handleResetSavedHistory}
+                skipLinkOnly={skipLinkOnly}
+                onToggleSkipLinkOnly={setSkipLinkOnly}
+                sampleLimit={sampleLimit}
+                onChangeLimit={setSampleLimit}
+                username={username}
+                onChangeUsername={setUsername}
+                disabled={isAuditing}
+              />
 
-            <div className="space-y-2 pt-2">
-              {isAuditing ? (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handlePause}
-                    className="flex-1 h-10 px-4 rounded-[8px] bg-[#232325] hover:bg-[#2c2c2f] border border-[rgba(237,237,237,0.12)] text-[13px] font-medium text-[#ededed] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
-                  >
-                    <Pause className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    Pause
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleStop}
-                    aria-label="Stop audit"
-                    className="h-10 w-10 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] hover:bg-[#232325] text-[#a1a1a6] hover:text-[#ededed] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
-                  >
-                    <Square className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
-                  </button>
-                </div>
-              ) : isPaused ? (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handleResume}
-                    className="flex-1 h-10 px-4 rounded-[8px] bg-[#ededed] hover:bg-white text-[13px] font-medium text-[#141415] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
-                  >
-                    <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
-                    Resume ({(targetCount - auditedCount).toLocaleString()})
-                  </button>
+              <div className="space-y-2 pt-2">
+                {isAuditing ? (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={handlePause}
+                      className="flex-1 h-10 px-4 rounded-[8px] bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] border border-[var(--hairline-strong)] text-[13px] font-medium text-[var(--text-primary)] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
+                    >
+                      <Pause className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      Pause
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleStop}
+                      aria-label="Stop audit"
+                      className="h-10 w-10 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] hover:bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                    >
+                      <Square className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                    </button>
+                  </div>
+                ) : isPaused ? (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={handleResume}
+                      className="flex-1 h-10 px-4 rounded-[8px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-[13px] font-medium text-[var(--accent-ink)] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                      Resume ({(targetCount - auditedCount).toLocaleString()})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleStartAudit}
+                      className="h-10 px-3 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] hover:bg-[var(--surface-raised)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150 cursor-pointer"
+                    >
+                      Restart
+                    </button>
+                  </div>
+                ) : (
                   <button
                     type="button"
                     onClick={handleStartAudit}
-                    className="h-10 px-3 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] hover:bg-[#232325] text-xs text-[#a1a1a6] hover:text-[#ededed] transition-colors duration-150 cursor-pointer"
+                    disabled={!archiveSummary || plannedCount === 0}
+                    className="w-full h-10 px-4 rounded-[8px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] disabled:opacity-35 disabled:cursor-not-allowed text-[13px] font-medium text-[var(--accent-ink)] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer tabular-nums"
                   >
-                    Restart
+                    {extractingStatus ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+                        Reading archive
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                        {archiveSummary
+                          ? `Start audit (${plannedCount.toLocaleString()})`
+                          : "Start audit"}
+                      </>
+                    )}
                   </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleStartAudit}
-                  disabled={!archiveSummary || plannedCount === 0}
-                  className="w-full h-10 px-4 rounded-[8px] bg-[#ededed] hover:bg-white disabled:opacity-35 disabled:cursor-not-allowed text-[13px] font-medium text-[#141415] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer tabular-nums"
-                >
-                  {extractingStatus ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
-                      Reading archive
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
-                      {archiveSummary
-                        ? `Start audit (${plannedCount.toLocaleString()})`
-                        : "Start audit"}
-                    </>
-                  )}
-                </button>
-              )}
+                )}
 
-              {backendStatus === "offline" && (
-                <p className="text-xs text-[#a1a1a6] leading-relaxed pt-1">
-                  Start the backend with{" "}
-                  <code className="font-mono text-[#ededed]">
-                    uvicorn scr.main:app --port 8000
-                  </code>
-                </p>
-              )}
-            </div>
-          </aside>
+                {backendStatus === "offline" && (
+                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed pt-1">
+                    Start the backend with{" "}
+                    <code className="font-mono text-[var(--text-primary)]">
+                      uvicorn scr.main:app --port 8000
+                    </code>
+                  </p>
+                )}
+              </div>
+            </aside>
+          )}
 
           {/* Right reading & review workspace */}
           <main className="min-w-0 space-y-6">
             {apiError && (
-              <div className="rounded-[12px] border border-[#e5484d]/25 bg-[#e5484d]/10 px-4 py-3 text-[13px] text-[#ededed] flex items-start gap-2.5">
-                <AlertCircle className="h-4 w-4 text-[#e5484d] shrink-0 mt-0.5" strokeWidth={1.5} />
+              <div className="rounded-[12px] border border-[var(--negative)]/25 bg-[var(--negative)]/10 px-4 py-3 text-[13px] text-[var(--text-primary)] flex items-start gap-2.5">
+                <AlertCircle className="h-4 w-4 text-[var(--negative)] shrink-0 mt-0.5" strokeWidth={1.5} />
                 <span className="break-words min-w-0">{apiError}</span>
               </div>
             )}
@@ -576,15 +631,15 @@ export default function AuditPage() {
                 statusNote={statusNote}
               />
             ) : (
-              <div className="rounded-[16px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-8 py-20 text-center space-y-3">
-                <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.02em] text-[#ededed]">
+              <div className="rounded-[16px] border border-[var(--hairline)] bg-[var(--surface-card)] px-8 py-20 text-center space-y-3">
+                <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.02em] text-[var(--text-primary)]">
                   Review old posts without uploading your archive
                 </h1>
-                <p className="text-[14px] leading-[1.6] text-[#a1a1a6] max-w-[46ch] mx-auto">
-                  Drop your X data zip in the left panel. Photos and videos stay on your computer,
+                <p className="text-[14px] leading-[1.6] text-[var(--text-secondary)] max-w-[46ch] mx-auto">
+                  Drop your X data zip in the side panel. Photos and videos stay on your computer,
                   and only flagged posts appear here for quick review and deletion
                 </p>
-                <div className="pt-4 flex flex-wrap justify-center gap-x-8 gap-y-2 text-xs text-[#85858b]">
+                <div className="pt-4 flex flex-wrap justify-center gap-x-8 gap-y-2 text-xs text-[var(--text-muted)]">
                   <span>1. Request archive in X settings</span>
                   <span>2. Drop the .zip file directly</span>
                   <span>3. Open flagged links to delete</span>

@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Briefcase,
-  UserRoundMinus,
-  MessageSquareText,
-  Shield,
-  Scale,
-  RotateCcw,
-} from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { addYearsIso, clampEndDateToMaxWindow } from "@/lib/archivePreview";
 import {
   MAX_WINDOW_YEARS,
@@ -37,14 +30,6 @@ interface AuditConfigPanelProps {
   onChangeUsername: (username: string) => void;
   disabled: boolean;
 }
-
-const PERSONA_ICONS: Record<PersonaId, typeof Briefcase> = {
-  corporate: Briefcase,
-  anti_cringe: UserRoundMinus,
-  naija_street: MessageSquareText,
-  sfw: Shield,
-  clumsy_takes: Scale,
-};
 
 const LIMIT_OPTIONS = [
   { value: 0, label: "All your tweets" },
@@ -122,45 +107,34 @@ export function AuditConfigPanel({
 
   return (
     <div className="space-y-6">
-      {/* Persona list (clean nav-style rows) */}
+      {/* Persona dropdown */}
       <div className="space-y-2">
-        <h2 className="text-[13px] font-medium text-[#ededed]">Persona</h2>
-        <div className="space-y-1">
-          {PERSONAS.map((persona) => {
-            const Icon = PERSONA_ICONS[persona.id];
-            const isSelected = selectedPersona === persona.id;
-            return (
-              <button
-                key={persona.id}
-                type="button"
-                disabled={disabled}
-                onClick={() => onSelectPersona(persona.id)}
-                className={`w-full h-9 px-3 rounded-[8px] flex items-center gap-2.5 text-left text-[13px] transition-colors duration-150 cursor-pointer disabled:opacity-50 ${
-                  isSelected
-                    ? "bg-[#232325] text-[#ededed] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                    : "text-[#a1a1a6] hover:bg-[#19191b] hover:text-[#ededed] font-normal"
-                }`}
-              >
-                <Icon
-                  className={`h-4 w-4 shrink-0 ${isSelected ? "text-[#ededed]" : "text-[#85858b]"}`}
-                  strokeWidth={1.5}
-                />
-                <span className="truncate">{persona.label}</span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-xs text-[#85858b] leading-relaxed px-1 pt-1">
+        <label className="block space-y-1.5">
+          <span className="text-[13px] font-medium text-[var(--text-primary)]">Persona</span>
+          <select
+            value={selectedPersona}
+            disabled={disabled}
+            onChange={(e) => onSelectPersona(e.target.value as PersonaId)}
+            className="w-full h-9 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[13px] text-[var(--text-primary)] disabled:opacity-40 focus:outline-none focus:border-[var(--hairline-strong)] cursor-pointer"
+          >
+            {PERSONAS.map((persona) => (
+              <option key={persona.id} value={persona.id}>
+                {persona.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-xs text-[var(--text-muted)] leading-relaxed">
           {activePersona.tagline}
         </p>
       </div>
 
       {/* Date range */}
-      <div className="space-y-3 pt-5 border-t border-[rgba(237,237,237,0.08)]">
+      <div className="space-y-3 pt-5 border-t border-[var(--hairline)]">
         <div className="flex items-center justify-between">
-          <h2 className="text-[13px] font-medium text-[#ededed]">Date range</h2>
+          <h2 className="text-[13px] font-medium text-[var(--text-primary)]">Date range</h2>
           {earliestDate && (
-            <span className="text-xs font-mono text-[#85858b] tabular-nums">
+            <span className="text-xs font-mono text-[var(--text-muted)] tabular-nums">
               {remainingCount.toLocaleString()} left
             </span>
           )}
@@ -168,7 +142,7 @@ export function AuditConfigPanel({
 
         <div className="grid grid-cols-2 gap-2">
           <label className="block space-y-1">
-            <span className="text-xs text-[#85858b]">From</span>
+            <span className="text-xs text-[var(--text-muted)]">From</span>
             <input
               type="date"
               value={startDate}
@@ -176,11 +150,11 @@ export function AuditConfigPanel({
               max={latestDate ?? undefined}
               disabled={!earliestDate || disabled}
               onChange={(e) => handleStartChange(e.target.value)}
-              className="w-full h-9 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-2.5 text-xs font-mono text-[#ededed] tabular-nums disabled:opacity-40 focus:outline-none focus:border-[rgba(237,237,237,0.24)]"
+              className="w-full h-9 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] px-2.5 text-xs font-mono text-[var(--text-primary)] tabular-nums disabled:opacity-40 focus:outline-none focus:border-[var(--hairline-strong)]"
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs text-[#85858b]">To</span>
+            <span className="text-xs text-[var(--text-muted)]">To</span>
             <input
               type="date"
               value={endDate}
@@ -188,7 +162,7 @@ export function AuditConfigPanel({
               max={latestDate ?? undefined}
               disabled={!earliestDate || disabled}
               onChange={(e) => handleEndChange(e.target.value)}
-              className="w-full h-9 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-2.5 text-xs font-mono text-[#ededed] tabular-nums disabled:opacity-40 focus:outline-none focus:border-[rgba(237,237,237,0.24)]"
+              className="w-full h-9 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] px-2.5 text-xs font-mono text-[var(--text-primary)] tabular-nums disabled:opacity-40 focus:outline-none focus:border-[var(--hairline-strong)]"
             />
           </label>
         </div>
@@ -198,7 +172,7 @@ export function AuditConfigPanel({
             type="button"
             disabled={!earliestDate || !latestDate || disabled}
             onClick={applyAllYears}
-            className="h-7 px-2.5 rounded-[6px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] hover:bg-[#232325] disabled:opacity-40 text-xs text-[#ededed] transition-colors duration-150 cursor-pointer"
+            className="h-7 px-2.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-card)] hover:bg-[var(--surface-raised)] disabled:opacity-40 text-xs text-[var(--text-primary)] transition-colors duration-150 cursor-pointer"
           >
             All years
           </button>
@@ -206,7 +180,7 @@ export function AuditConfigPanel({
             type="button"
             disabled={!earliestDate || disabled}
             onClick={applyFirstFiveYears}
-            className="h-7 px-2.5 rounded-[6px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] hover:bg-[#232325] disabled:opacity-40 text-xs text-[#a1a1a6] hover:text-[#ededed] transition-colors duration-150 cursor-pointer"
+            className="h-7 px-2.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-card)] hover:bg-[var(--surface-raised)] disabled:opacity-40 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150 cursor-pointer"
           >
             First 5 yrs
           </button>
@@ -214,7 +188,7 @@ export function AuditConfigPanel({
             type="button"
             disabled={!earliestDate || !latestDate || endDate >= latestDate || disabled}
             onClick={shiftNextFiveYears}
-            className="h-7 px-2.5 rounded-[6px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] hover:bg-[#232325] disabled:opacity-40 text-xs text-[#a1a1a6] hover:text-[#ededed] transition-colors duration-150 cursor-pointer"
+            className="h-7 px-2.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-card)] hover:bg-[var(--surface-raised)] disabled:opacity-40 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150 cursor-pointer"
           >
             Next 5 yrs
           </button>
@@ -222,7 +196,7 @@ export function AuditConfigPanel({
             type="button"
             disabled={!latestDate || disabled}
             onClick={applyLastFiveYears}
-            className="h-7 px-2.5 rounded-[6px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] hover:bg-[#232325] disabled:opacity-40 text-xs text-[#a1a1a6] hover:text-[#ededed] transition-colors duration-150 cursor-pointer"
+            className="h-7 px-2.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-card)] hover:bg-[var(--surface-raised)] disabled:opacity-40 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150 cursor-pointer"
           >
             Latest 5 yrs
           </button>
@@ -230,14 +204,16 @@ export function AuditConfigPanel({
       </div>
 
       {/* Scope & options */}
-      <div className="space-y-4 pt-5 border-t border-[rgba(237,237,237,0.08)]">
+      <div className="space-y-4 pt-5 border-t border-[var(--hairline)]">
         <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium text-[#ededed]">Tweets to audit</span>
+          <span className="text-[13px] font-medium text-[var(--text-primary)]">
+            Tweets to audit
+          </span>
           <select
             value={sampleLimit}
             disabled={disabled}
             onChange={(e) => onChangeLimit(Number(e.target.value))}
-            className="w-full h-9 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-3 text-[13px] text-[#ededed] disabled:opacity-40 focus:outline-none focus:border-[rgba(237,237,237,0.24)]"
+            className="w-full h-9 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[13px] text-[var(--text-primary)] disabled:opacity-40 focus:outline-none focus:border-[var(--hairline-strong)] cursor-pointer"
           >
             {LIMIT_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -250,38 +226,38 @@ export function AuditConfigPanel({
         </label>
 
         <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium text-[#ededed]">X handle</span>
+          <span className="text-[13px] font-medium text-[var(--text-primary)]">X handle</span>
           <input
             type="text"
             value={username}
             disabled={disabled}
             onChange={(e) => onChangeUsername(e.target.value)}
             placeholder="username"
-            className="w-full h-9 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-3 text-[13px] text-[#ededed] placeholder:text-[#85858b] disabled:opacity-40 focus:outline-none focus:border-[rgba(237,237,237,0.24)]"
+            className="w-full h-9 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:opacity-40 focus:outline-none focus:border-[var(--hairline-strong)]"
           />
         </label>
 
         <div className="space-y-2.5 pt-1">
-          <label className="flex items-center gap-2.5 text-xs text-[#a1a1a6] cursor-pointer">
+          <label className="flex items-center gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer">
             <input
               type="checkbox"
               checked={skipAlreadyAudited}
               disabled={disabled}
               onChange={(e) => onToggleSkipAlreadyAudited(e.target.checked)}
-              className="h-3.5 w-3.5 rounded-[4px] border-[rgba(237,237,237,0.2)] bg-[#19191b] accent-[#ededed]"
+              className="h-3.5 w-3.5 rounded-[4px] border-[var(--hairline-strong)] bg-[var(--surface-card)] accent-[var(--accent-fill)]"
             />
             <span>
               Skip audited ({savedAuditedCount.toLocaleString()} saved)
             </span>
           </label>
 
-          <label className="flex items-center gap-2.5 text-xs text-[#a1a1a6] cursor-pointer">
+          <label className="flex items-center gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer">
             <input
               type="checkbox"
               checked={skipLinkOnly}
               disabled={disabled}
               onChange={(e) => onToggleSkipLinkOnly(e.target.checked)}
-              className="h-3.5 w-3.5 rounded-[4px] border-[rgba(237,237,237,0.2)] bg-[#19191b] accent-[#ededed]"
+              className="h-3.5 w-3.5 rounded-[4px] border-[var(--hairline-strong)] bg-[var(--surface-card)] accent-[var(--accent-fill)]"
             />
             <span>Skip link-only posts</span>
           </label>
@@ -291,7 +267,7 @@ export function AuditConfigPanel({
               type="button"
               disabled={disabled}
               onClick={onResetSavedHistory}
-              className="inline-flex items-center gap-1.5 text-xs text-[#85858b] hover:text-[#ededed] disabled:opacity-40 transition-colors duration-150 cursor-pointer pt-1"
+              className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40 transition-colors duration-150 cursor-pointer pt-1"
             >
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
               Reset saved history
