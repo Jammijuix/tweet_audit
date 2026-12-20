@@ -134,6 +134,20 @@ def _strip_code_fences(text: str) -> str:
     return match.group(1).strip() if match else cleaned
 
 
+def _repair_json_text(raw_text: str) -> str:
+    """Best-effort cleanup for common LLM JSON glitches (prose wrapper, trailing commas, unquoted keys)."""
+    text = _strip_code_fences(raw_text)
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        text = text[start : end + 1]
+    # Remove trailing commas before } or ]
+    text = re.sub(r",\s*([}\]])", r"\1", text)
+    # Quote simple unquoted object keys after { or ,
+    text = re.sub(r'([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:', r'\1"\2":', text)
+    return text
+
+
 def _parse_retry_wait_seconds(resp: requests.Response, attempt: int) -> float:
     retry_after = resp.headers.get("retry-after")
     if retry_after:
@@ -192,6 +206,17 @@ def _call_openai_compatible(
             if resp.status_code == 429 and attempt < max_retries - 1:
                 wait_time = _parse_retry_wait_seconds(resp, attempt)
                 logger.warning(f"Rate limit (429) on {provider}. Waiting {wait_time:.1f}s before retry...")
+                time.sleep(wait_time)
+                continue
+            if (
+                resp.status_code == 402
+                and "in_flight_budget_exhausted" in (resp.text or "")
+                and attempt < max_retries - 1
+            ):
+                wait_time = _parse_retry_wait_seconds(resp, attempt)
+                logger.warning(
+                    f"OpenRouter in-flight credit hold (402). Waiting {wait_time:.1f}s for prior request to settle..."
+                )
                 time.sleep(wait_time)
                 continue
             if not resp.ok:
@@ -353,7 +378,10 @@ def evaluate_tweet_batch(
     prompt = f"Evaluate each tweet in this JSON array:\n{json.dumps(payload, ensure_ascii=False)}"
 
     def _map_response(raw_json: str) -> dict[str, AuditResult]:
-        parsed = BatchAuditResponse.model_validate_json(raw_json)
+        try:
+            parsed = BatchAuditResponse.model_validate_json(raw_json)
+        except ValidationError:
+            parsed = BatchAuditResponse.model_validate_json(_repair_json_text(raw_json))
         mapped: dict[str, AuditResult] = {
             str(item.id): AuditResult(
                 flagged=item.flagged,

@@ -285,6 +285,32 @@ def test_api_list_providers():
     assert {"gemini", "groq", "grok", "openrouter", "openai", "ollama"}.issubset(ids)
 
 
+def test_evaluate_tweet_batch_repairs_trailing_commas_and_unquoted_keys(mocker):
+    """Verifies minor LLM JSON glitches (trailing commas, unquoted keys) are repaired before validation."""
+    mock_post = mocker.patch("scr.evaluator.requests.post")
+    mock_post.return_value = SimpleNamespace(
+        ok=True,
+        status_code=200,
+        text="ok",
+        json=lambda: {
+            "choices": [
+                {
+                    "message": {
+                        "content": 'Here is the result:\n{"items": [{id: "77", "flagged": true, "confidence": 0.85, "reason": "Tone is unclear",},]}'
+                    }
+                }
+            ]
+        },
+    )
+
+    tweets = [BatchTweetInput(id="77", full_text="Sample post")]
+    results = evaluator.evaluate_tweet_batch(
+        tweets, persona="corporate", provider="groq", api_key="gsk_test"
+    )
+    assert results["77"].flagged is True
+    assert results["77"].reason == "Tone is unclear"
+
+
 def test_api_audit_rejects_invalid_persona():
     """Verifies /api/audit returns HTTP 400 for invalid persona."""
     upload = UploadFile(filename="tweets.json", file=io.BytesIO(b"[]"))
