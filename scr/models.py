@@ -78,6 +78,7 @@ class BatchAuditItem(BaseModel):
         description="True if the tweet violates the persona standards, False otherwise."
     )
     confidence: float = Field(
+        default=1.0,
         description="Confidence score between 0.0 and 1.0 regarding the audit decision."
     )
     category: Optional[str] = Field(
@@ -85,6 +86,7 @@ class BatchAuditItem(BaseModel):
         description="Short category label when flagged (e.g., 'toxic_argument', 'cynical_rant').",
     )
     reason: str = Field(
+        default="",
         description="Concise rationale explaining why the tweet was flagged or allowed."
     )
 
