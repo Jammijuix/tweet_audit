@@ -66,6 +66,39 @@ class AuditResult(BaseModel):
     )
 
 
+class BatchTweetInput(BaseModel):
+    id: str
+    full_text: str
+    created_at: str = ""
+
+
+class BatchAuditItem(BaseModel):
+    id: str = Field(description="Exact tweet id from the input batch.")
+    flagged: bool = Field(
+        description="True if the tweet violates the persona standards, False otherwise."
+    )
+    confidence: float = Field(
+        description="Confidence score between 0.0 and 1.0 regarding the audit decision."
+    )
+    category: Optional[str] = Field(
+        default=None,
+        description="Short category label when flagged (e.g., 'toxic_argument', 'cynical_rant').",
+    )
+    reason: str = Field(
+        description="Concise rationale explaining why the tweet was flagged or allowed."
+    )
+
+
+class BatchAuditResponse(BaseModel):
+    items: list[BatchAuditItem]
+
+
+class BatchAuditRequest(BaseModel):
+    persona: str = "corporate"
+    username: str = "i/web"
+    tweets: list[BatchTweetInput]
+
+
 
 
 

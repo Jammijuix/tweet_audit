@@ -1,12 +1,23 @@
+import json
+import logging
+import re
+import time
+from typing import Sequence
+
+import requests
 from google import genai
 from google.genai import types
-from scr.config import settings
-from scr.models import Tweet, AuditResult
-import logging
 from google.genai.errors import APIError
 from pydantic import ValidationError
-from scr.persona import AUDIT_PERSONAS 
-import time
+
+from scr.config import settings
+from scr.models import (
+    AuditResult,
+    BatchAuditResponse,
+    BatchTweetInput,
+    Tweet,
+)
+from scr.persona import AUDIT_PERSONAS
 
 
 logger = logging.getLogger(__name__)
@@ -31,8 +42,170 @@ PASS (flagged=False) if the tweet contains:
 Return a structured JSON evaluation matching the requested schema.
 """ 
 
-#Initialise Gemini Client with settings
-client = genai.Client(api_key=settings.gemini_api_key)
+# Lazy-initialized Gemini client so importing the module does not require an API key immediately.
+_client: genai.Client | None = None
+
+PROVIDER_DEFAULTS: dict[str, dict[str, str | bool]] = {
+    "gemini": {
+        "label": "Google Gemini",
+        "base_url": "",
+        "default_model": "gemini-3.5-flash",
+        "requires_key": True,
+    },
+    "groq": {
+        "label": "Groq (Fast Free Tier)",
+        "base_url": "https://api.groq.com/openai/v1",
+        "default_model": "openai/gpt-oss-120b",
+        "requires_key": True,
+    },
+    "grok": {
+        "label": "xAI Grok",
+        "base_url": "https://api.x.ai/v1",
+        "default_model": "grok-3-mini",
+        "requires_key": True,
+    },
+    "openrouter": {
+        "label": "OpenRouter (Free & Paid Models)",
+        "base_url": "https://openrouter.ai/api/v1",
+        "default_model": "meta-llama/llama-3.3-70b-instruct:free",
+        "requires_key": True,
+    },
+    "openai": {
+        "label": "OpenAI",
+        "base_url": "https://api.openai.com/v1",
+        "default_model": "gpt-4o-mini",
+        "requires_key": True,
+    },
+    "ollama": {
+        "label": "Ollama (Local & Free)",
+        "base_url": "http://127.0.0.1:11434/v1",
+        "default_model": "llama3.2",
+        "requires_key": False,
+    },
+}
+
+
+def normalize_provider(provider: str | None = None) -> str:
+    raw = (provider or settings.llm_provider or "gemini").strip().lower()
+    if raw == "xai":
+        return "grok"
+    return raw
+
+
+def resolve_api_key(provider: str | None = None, explicit_key: str | None = None) -> str:
+    if explicit_key and explicit_key.strip():
+        return explicit_key.strip()
+    prov = normalize_provider(provider)
+    key_map = {
+        "gemini": settings.gemini_api_key,
+        "groq": settings.groq_api_key,
+        "grok": settings.xai_api_key,
+        "openrouter": settings.openrouter_api_key,
+        "openai": settings.openai_api_key,
+        "ollama": "",
+    }
+    return (key_map.get(prov) or settings.llm_api_key or "").strip()
+
+
+def resolve_model(provider: str | None = None, explicit_model: str | None = None) -> str:
+    if explicit_model and explicit_model.strip():
+        return explicit_model.strip()
+    prov = normalize_provider(provider)
+    if prov == "gemini":
+        return (settings.llm_model or settings.gemini_model or "gemini-3.5-flash").strip()
+    meta = PROVIDER_DEFAULTS.get(prov)
+    default_model = str(meta["default_model"]) if meta else ""
+    return (settings.llm_model or default_model).strip()
+
+
+def is_provider_configured(provider: str | None = None) -> bool:
+    prov = normalize_provider(provider)
+    meta = PROVIDER_DEFAULTS.get(prov)
+    if not meta:
+        return False
+    if not bool(meta["requires_key"]):
+        return True
+    return bool(resolve_api_key(prov))
+
+
+def _strip_code_fences(text: str) -> str:
+    cleaned = text.strip()
+    match = re.match(r"^```(?:json)?\s*(.*?)\s*```$", cleaned, flags=re.DOTALL | re.IGNORECASE)
+    return match.group(1).strip() if match else cleaned
+
+
+def _call_openai_compatible(
+    provider: str,
+    model: str,
+    api_key: str,
+    system_instruction: str,
+    prompt: str,
+    max_retries: int = 3,
+) -> str:
+    meta = PROVIDER_DEFAULTS.get(provider)
+    if not meta:
+        raise ValueError(
+            f"Unknown LLM provider '{provider}'. Valid options: {', '.join(PROVIDER_DEFAULTS)}"
+        )
+    if bool(meta["requires_key"]) and not api_key:
+        raise ValueError(
+            f"API key for '{provider}' is not configured. Add it to .env or enter one in the UI."
+        )
+
+    base_url = (settings.llm_base_url or str(meta["base_url"])).rstrip("/")
+    endpoint = f"{base_url}/chat/completions"
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    body = {
+        "model": model,
+        "temperature": 0.1,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": system_instruction},
+            {"role": "user", "content": prompt},
+        ],
+    }
+
+    last_error: Exception | None = None
+    for attempt in range(max_retries):
+        try:
+            resp = requests.post(endpoint, headers=headers, json=body, timeout=60)
+            if resp.status_code == 429 and attempt < max_retries - 1:
+                wait_time = 10 * (attempt + 1)
+                logger.warning(f"Rate limit (429) on {provider}. Waiting {wait_time}s before retry...")
+                time.sleep(wait_time)
+                continue
+            if not resp.ok:
+                raise RuntimeError(f"{provider} API error ({resp.status_code}): {resp.text[:300]}")
+            data = resp.json()
+            content = data["choices"][0]["message"]["content"]
+            if not content:
+                raise ValueError(f"Empty response from {provider} API.")
+            return _strip_code_fences(content)
+        except Exception as exc:
+            last_error = exc
+            if "429" in str(exc) and attempt < max_retries - 1:
+                time.sleep(10 * (attempt + 1))
+                continue
+            raise
+
+    raise RuntimeError(str(last_error) if last_error else f"Failed calling {provider} API.")
+
+
+def get_client(api_key: str | None = None) -> genai.Client:
+    """Return a Gemini client using an explicit key or configured settings."""
+    global _client
+    resolved_key = (api_key or "").strip() or settings.gemini_api_key.strip()
+    if not resolved_key:
+        raise ValueError("GEMINI_API_KEY is not configured. Add it to .env or enter one in the UI.")
+    if api_key and api_key.strip() and api_key.strip() != settings.gemini_api_key.strip():
+        return genai.Client(api_key=resolved_key)
+    if _client is None:
+        _client = genai.Client(api_key=resolved_key)
+    return _client
+
 
 def select_personal_brand_category() -> str:
     """Prompt the users in the terminal to select a personality brand category for the audit."""
@@ -40,38 +213,65 @@ def select_personal_brand_category() -> str:
 
     print("\n -- Choose a Personal Brand Category for the Audit --")
     for index, key in enumerate(persona_keys, start=1):
-        label= AUDIT_PERSONAS.get("label", key)
+        label = AUDIT_PERSONAS[key].get("label", key)
         print(f"{index}. {label} ({key})")
     while True:
         try:
-            choice = int (input("\nEnter choice (1-5)[Default: 1]").strip())
-            if not choice:
-                return persona_keys[0]
-            if choice < 1 or choice > len(persona_keys):
-                print(f"Invalid choice. Please enter a number between 1 and {len(persona_keys)}.")
-            else:
-                inx = int(choice) - 1
-                if 0 <= inx < len(persona_keys):
-                    selected = persona_keys[inx]
-                    print(f"Selected Personal Brand Category: {AUDIT_PERSONAS[selected]['label']} ({selected})")
-                    return selected
-        except ValueError as e:
-            print(f"Invalid choice. Please enter a number between 1 and 5.")
+            raw_choice = input(f"\nEnter choice (1-{len(persona_keys)}) [Default: 1]: ").strip()
+        except (EOFError, OSError):
+            selected = persona_keys[0]
+            print(f"Non-interactive input detected. Using default persona: {AUDIT_PERSONAS[selected]['label']} ({selected})")
+            return selected
+
+        if not raw_choice:
+            selected = persona_keys[0]
+            print(f"Selected Personal Brand Category: {AUDIT_PERSONAS[selected]['label']} ({selected})")
+            return selected
+        try:
+            choice = int(raw_choice)
+        except ValueError:
+            print(f"Invalid choice. Please enter a number between 1 and {len(persona_keys)}.")
+            continue
+
+        if 1 <= choice <= len(persona_keys):
+            selected = persona_keys[choice - 1]
+            print(f"Selected Personal Brand Category: {AUDIT_PERSONAS[selected]['label']} ({selected})")
+            return selected
+        print(f"Invalid choice. Please enter a number between 1 and {len(persona_keys)}.")
 
 
 
     
 
-def evaluate_tweet(tweet: Tweet, persona: str = "corporate", max_retries: int = 3) -> AuditResult:
-    """Evaluates a tweet against the persona selected by the user."""
+def _is_rate_limit_error(exc: APIError) -> bool:
+    msg = str(exc)
+    return "429" in msg or "RESOURCE_EXHAUSTED" in msg
+
+
+def _fallback_result(category: str, exc: Exception) -> AuditResult:
+    return AuditResult(
+        flagged=False,
+        confidence=0.0,
+        category=category,
+        reason=str(exc),
+    )
+
+
+def evaluate_tweet(
+    tweet: Tweet,
+    persona: str = "corporate",
+    max_retries: int = 3,
+    api_key: str | None = None,
+) -> AuditResult:
+    """Evaluates a single tweet against the selected persona using Gemini Structured Outputs."""
+    if persona not in AUDIT_PERSONAS:
+        raise ValueError(f"Unknown audit persona '{persona}'. Valid options: {', '.join(AUDIT_PERSONAS)}")
     selected = AUDIT_PERSONAS[persona]
     system_instruction = selected["system_instruction"]
-
-    """Evaluates a single tweet using gemini Structured Outputs."""
+    client = get_client(api_key)
 
     prompt = f'Tweet Content: \n"""{tweet.full_text}"""'
     for attempt in range(max_retries):
-        
         try:
             response = client.models.generate_content(
                 model=settings.gemini_model,
@@ -80,46 +280,157 @@ def evaluate_tweet(tweet: Tweet, persona: str = "corporate", max_retries: int = 
                     system_instruction=system_instruction,
                     response_mime_type="application/json",
                     response_schema=AuditResult,
-                    temperature=0.1
+                    temperature=0.1,
                 ),
             )
             if not response.text:
                 raise ValueError("Empty response from Gemini API.")
             return AuditResult.model_validate_json(response.text)
-
-        
         except APIError as e:
-            if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
+            if _is_rate_limit_error(e) and attempt < max_retries - 1:
                 wait_time = 25 * (attempt + 1)
                 logger.warning(f"Rate limit hit. Waiting for {wait_time} seconds before retrying...")
                 time.sleep(wait_time)
-
+                continue
             logger.error(f"Error occurred while evaluating tweet: {e}")
-            return AuditResult(
-                flagged=False,
-                confidence=0.0,
-                category="api_error",
-                reason=str(e)
-            )
+            return _fallback_result("api_error", e)
         except ValidationError as ve:
-                logger.error(f"Validation error while parsing Gemini response: {ve}")
-                return AuditResult(
-                    flagged=False,
-                    confidence=0.0,
-                    category="validation_error",
-                    reason=str(ve)
-                )
+            logger.error(f"Validation error while parsing Gemini response: {ve}")
+            return _fallback_result("validation_error", ve)
         except Exception as e:
             logger.error(f"Unexpected error while evaluating tweet: {e}")
-            return AuditResult(
-                flagged=False,
-                confidence=0.0,
-                category="unexpected_error",
-                reason=str(e)
-            )
+            return _fallback_result("unexpected_error", e)
+
     return AuditResult(
         flagged=False,
         confidence=0.0,
         category="max_retries_exceeded",
-        reason="Maximum retry attempts exceeded without a successful evaluation."
+        reason="Maximum retry attempts exceeded without a successful evaluation.",
     )
+
+
+def evaluate_tweet_batch(
+    tweets: Sequence[Tweet | BatchTweetInput],
+    persona: str = "corporate",
+    max_retries: int = 3,
+    api_key: str | None = None,
+    provider: str | None = None,
+    model: str | None = None,
+) -> dict[str, AuditResult]:
+    """Evaluate a batch of tweets in one structured-output call using the selected provider."""
+    if persona not in AUDIT_PERSONAS:
+        raise ValueError(f"Unknown audit persona '{persona}'. Valid options: {', '.join(AUDIT_PERSONAS)}")
+    if not tweets:
+        return {}
+
+    prov = normalize_provider(provider)
+    if prov not in PROVIDER_DEFAULTS:
+        raise ValueError(
+            f"Unknown LLM provider '{prov}'. Valid options: {', '.join(PROVIDER_DEFAULTS)}"
+        )
+
+    selected = AUDIT_PERSONAS[persona]
+    resolved_model = resolve_model(prov, model)
+    resolved_key = resolve_api_key(prov, api_key)
+    payload = [{"id": str(t.id), "text": t.full_text} for t in tweets]
+    prompt = f"Evaluate each tweet in this JSON array:\n{json.dumps(payload, ensure_ascii=False)}"
+
+    def _map_response(raw_json: str) -> dict[str, AuditResult]:
+        parsed = BatchAuditResponse.model_validate_json(raw_json)
+        mapped: dict[str, AuditResult] = {
+            str(item.id): AuditResult(
+                flagged=item.flagged,
+                confidence=item.confidence,
+                category=item.category,
+                reason=item.reason,
+            )
+            for item in parsed.items
+        }
+        for t in tweets:
+            tid = str(t.id)
+            if tid not in mapped:
+                mapped[tid] = AuditResult(
+                    flagged=False,
+                    confidence=0.0,
+                    category="missing_from_batch",
+                    reason="Tweet omitted from batch response.",
+                )
+        return mapped
+
+    if prov != "gemini":
+        system_instruction = (
+            f"{selected['system_instruction']}\n\n"
+            "You will receive a JSON array of tweets, each with an `id` and `text`. "
+            "Evaluate EVERY tweet independently and respond ONLY with a valid JSON object matching this exact shape:\n"
+            '{"items": [{"id": "<exact id>", "flagged": true/false, "confidence": 0.0-1.0, '
+            '"category": "<short category or null>", "reason": "<concise reason>"}]}'
+        )
+        try:
+            raw_text = _call_openai_compatible(
+                provider=prov,
+                model=resolved_model,
+                api_key=resolved_key,
+                system_instruction=system_instruction,
+                prompt=prompt,
+                max_retries=max_retries,
+            )
+            return _map_response(raw_text)
+        except ValueError:
+            raise
+        except ValidationError as ve:
+            logger.error(f"Validation error while parsing {prov} response: {ve}")
+            fallback = _fallback_result("validation_error", ve)
+            return {str(t.id): fallback for t in tweets}
+        except Exception as e:
+            logger.error(f"Error occurred while evaluating batch with {prov}: {e}")
+            fallback = _fallback_result("api_error", e)
+            return {str(t.id): fallback for t in tweets}
+
+    # Gemini path (google-genai SDK)
+    client = get_client(api_key)
+    system_instruction = (
+        f"{selected['system_instruction']}\n\n"
+        "You will receive a JSON array of tweets, each with an `id` and `text`. "
+        "Evaluate EVERY tweet independently and return an item in `items` with its exact matching `id`."
+    )
+
+    for attempt in range(max_retries):
+        try:
+            response = client.models.generate_content(
+                model=resolved_model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_instruction,
+                    response_mime_type="application/json",
+                    response_schema=BatchAuditResponse,
+                    temperature=0.1,
+                ),
+            )
+            if not response.text:
+                raise ValueError("Empty response from Gemini API.")
+            return _map_response(response.text)
+        except APIError as e:
+            if _is_rate_limit_error(e) and attempt < max_retries - 1:
+                wait_time = 25 * (attempt + 1)
+                logger.warning(f"Rate limit hit on batch. Waiting for {wait_time}s before retry...")
+                time.sleep(wait_time)
+                continue
+            logger.error(f"Error occurred while evaluating batch: {e}")
+            fallback = _fallback_result("api_error", e)
+            return {str(t.id): fallback for t in tweets}
+        except ValidationError as ve:
+            logger.error(f"Validation error while parsing batch Gemini response: {ve}")
+            fallback = _fallback_result("validation_error", ve)
+            return {str(t.id): fallback for t in tweets}
+        except Exception as e:
+            logger.error(f"Unexpected error while evaluating batch: {e}")
+            fallback = _fallback_result("unexpected_error", e)
+            return {str(t.id): fallback for t in tweets}
+
+    timeout_res = AuditResult(
+        flagged=False,
+        confidence=0.0,
+        category="max_retries_exceeded",
+        reason="Maximum retry attempts exceeded without a successful batch evaluation.",
+    )
+    return {str(t.id): timeout_res for t in tweets}
