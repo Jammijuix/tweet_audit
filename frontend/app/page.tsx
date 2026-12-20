@@ -1,264 +1,401 @@
 "use client";
 
-import React, { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Play, Pause, Square, Terminal, AlertTriangle } from "lucide-react";
+import { HeaderBar } from "@/components/HeaderBar";
+import { UploadDropzone } from "@/components/UploadDropzone";
+import { AuditConfigPanel } from "@/components/AuditConfigPanel";
+import { ResultsDashboard } from "@/components/ResultsDashboard";
+import {
+  addYearsIso,
+  clampEndDateToMaxWindow,
+  loadArchiveFromFiles,
+} from "@/lib/archivePreview";
+import {
+  API_BASE_URL,
+  CLIENT_BATCH_SIZE,
+  MAX_WINDOW_YEARS,
+  type ArchiveSummary,
+  type BackendStatus,
+  type BatchAuditResponse,
+  type FlaggedTweet,
+  type ParsedTweet,
+  type PersonaId,
+} from "@/lib/types";
 
-interface FlaggedTweet {
-  id: string;
-  text: string;
-  created_at: string;
-  category: string;
-  confidence: number;
-  reason: string;
-  tweet_url: string;
-}
-
-const PERSONAS = [
-  { id: "corporate", label: "Corporate & Recruiter", desc: "Flags rants, profanity, and career hazards." },
-  { id: "anti_cringe", label: "Anti-Cringe", desc: "Flags teenage melodrama, oversharing, and edge." },
-  { id: "naija_street", label: "Naija Banter Safe", desc: "Protects pidgin & banter; flags scams, hate, and threats." },
-  { id: "sfw", label: "Safe For Work", desc: "Strict filter on explicit, vulgar, or adult content." },
-  { id: "clumsy_takes", label: "Clumsy Hot Takes", desc: "Catches bad takes and arguments that aged poorly." },
-];
+const BARE_TCO_REGEX = /^(?:https?:\/\/t\.co\/\S+\s*)+$/i;
 
 export default function AuditPage() {
-  const [file, setFile] = useState<File | null>(null);
-  const [selectedPersona, setSelectedPersona] = useState<string>("corporate");
-  const [sampleLimit, setSampleLimit] = useState<number>(10);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [errorMessage, setErrorMessage] = useState<string>("");
-  const [results, setResults] = useState<{
-    totalAudited: number;
-    totalFlagged: number;
-    tweets: FlaggedTweet[];
-  } | null>(null);
+  const [backendStatus, setBackendStatus] = useState<BackendStatus>("checking");
 
-  // Validate and store the uploaded tweets.js file
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setErrorMessage("");
-    if (e.target.files && e.target.files[0]) {
-      const chosenFile = e.target.files[0];
-      if (!chosenFile.name.endsWith(".js") && !chosenFile.name.endsWith(".json")) {
-        setErrorMessage("Please select only the extracted 'tweets.js' file from your archive.");
-        return;
+  // Ephemeral session archive state (cleared automatically when tab closes)
+  const [archiveSummary, setArchiveSummary] = useState<ArchiveSummary | null>(null);
+  const [originalTweets, setOriginalTweets] = useState<ParsedTweet[]>([]);
+  const [extractingStatus, setExtractingStatus] = useState<string>("");
+  const [fileError, setFileError] = useState<string>("");
+
+  // 5-year max date range & persona configuration
+  const [startDate, setStartDate] = useState<string>("");
+  const [endDate, setEndDate] = useState<string>("");
+  const [skipLinkOnly, setSkipLinkOnly] = useState<boolean>(true);
+  const [selectedPersona, setSelectedPersona] = useState<PersonaId>("corporate");
+  const [sampleLimit, setSampleLimit] = useState<number>(100);
+  const [username, setUsername] = useState<string>("");
+
+  // Batched audit execution state
+  const [isAuditing, setIsAuditing] = useState<boolean>(false);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [apiError, setApiError] = useState<string>("");
+  const [auditedCount, setAuditedCount] = useState<number>(0);
+  const [targetCount, setTargetCount] = useState<number>(0);
+  const [flaggedTweets, setFlaggedTweets] = useState<FlaggedTweet[]>([]);
+  const [hasRun, setHasRun] = useState<boolean>(false);
+
+  const runQueueRef = useRef<ParsedTweet[]>([]);
+  const nextIndexRef = useRef<number>(0);
+  const pauseRequestedRef = useRef<boolean>(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const checkBackendHealth = useCallback(async () => {
+    setBackendStatus("checking");
+    try {
+      const res = await fetch(`${API_BASE_URL}/`, { cache: "no-store" });
+      setBackendStatus(res.ok ? "online" : "offline");
+    } catch {
+      setBackendStatus("offline");
+    }
+  }, []);
+
+  useEffect(() => {
+    let ignore = false;
+    async function initHealth() {
+      try {
+        const res = await fetch(`${API_BASE_URL}/`, { cache: "no-store" });
+        if (!ignore) setBackendStatus(res.ok ? "online" : "offline");
+      } catch {
+        if (!ignore) setBackendStatus("offline");
       }
-      setFile(chosenFile);
+    }
+    void initHealth();
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  const filteredTweetsInRange = useMemo(() => {
+    if (originalTweets.length === 0) return [];
+    const startMs = startDate ? Date.parse(`${startDate}T00:00:00.000Z`) : Number.NEGATIVE_INFINITY;
+    const endMs = endDate ? Date.parse(`${endDate}T23:59:59.999Z`) : Number.POSITIVE_INFINITY;
+
+    return originalTweets.filter((t) => {
+      if (t.timestampMs > 0) {
+        if (t.timestampMs < startMs || t.timestampMs > endMs) return false;
+      }
+      if (skipLinkOnly && BARE_TCO_REGEX.test(t.full_text.trim())) {
+        return false;
+      }
+      return true;
+    });
+  }, [originalTweets, startDate, endDate, skipLinkOnly]);
+
+  const handleSelectFiles = async (files: File[]) => {
+    setFileError("");
+    setApiError("");
+    setHasRun(false);
+    setFlaggedTweets([]);
+    setAuditedCount(0);
+    setTargetCount(0);
+
+    try {
+      const loaded = await loadArchiveFromFiles(files, (msg) => setExtractingStatus(msg));
+      setArchiveSummary(loaded.summary);
+      setOriginalTweets(loaded.originalTweets);
+
+      const earliest = loaded.summary.earliestDateIso;
+      const latest = loaded.summary.latestDateIso;
+      if (earliest) {
+        setStartDate(earliest);
+        setEndDate(
+          clampEndDateToMaxWindow(earliest, addYearsIso(earliest, MAX_WINDOW_YEARS), latest)
+        );
+      } else {
+        setStartDate("");
+        setEndDate("");
+      }
+    } catch (err: unknown) {
+      setArchiveSummary(null);
+      setOriginalTweets([]);
+      setFileError(err instanceof Error ? err.message : "Could not read selected archive.");
+    } finally {
+      setExtractingStatus("");
     }
   };
 
-  // Send the file and persona selection to the backend API
+  const handleClearSession = () => {
+    abortControllerRef.current?.abort();
+    pauseRequestedRef.current = false;
+    runQueueRef.current = [];
+    nextIndexRef.current = 0;
+
+    setArchiveSummary(null);
+    setOriginalTweets([]);
+    setExtractingStatus("");
+    setStartDate("");
+    setEndDate("");
+    setFileError("");
+    setApiError("");
+    setIsAuditing(false);
+    setIsPaused(false);
+    setAuditedCount(0);
+    setTargetCount(0);
+    setFlaggedTweets([]);
+    setHasRun(false);
+  };
+
+  const runBatchLoop = async () => {
+    setIsAuditing(true);
+    setIsPaused(false);
+    setHasRun(true);
+    setApiError("");
+    pauseRequestedRef.current = false;
+
+    const queue = runQueueRef.current;
+    const handle = username.trim() || "i/web";
+
+    try {
+      while (nextIndexRef.current < queue.length) {
+        if (pauseRequestedRef.current) {
+          setIsPaused(true);
+          return;
+        }
+
+        const batch = queue.slice(nextIndexRef.current, nextIndexRef.current + CLIENT_BATCH_SIZE);
+        const controller = new AbortController();
+        abortControllerRef.current = controller;
+
+        const response = await fetch(`${API_BASE_URL}/api/audit/batch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            persona: selectedPersona,
+            username: handle,
+            tweets: batch.map((t) => ({
+              id: t.id,
+              full_text: t.full_text,
+              created_at: t.created_at,
+            })),
+          }),
+        });
+
+        if (!response.ok) {
+          let detail = `${response.status} ${response.statusText}`;
+          try {
+            const errBody = (await response.json()) as { detail?: string };
+            if (errBody?.detail) detail = errBody.detail;
+          } catch {
+            // Ignore non-JSON error body
+          }
+          throw new Error(detail);
+        }
+
+        const data = (await response.json()) as BatchAuditResponse;
+        nextIndexRef.current += batch.length;
+        setAuditedCount(nextIndexRef.current);
+
+        if (data.flagged_tweets?.length > 0) {
+          setFlaggedTweets((prev) => [...prev, ...data.flagged_tweets]);
+        }
+        setBackendStatus("online");
+      }
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      setApiError(
+        err instanceof Error
+          ? err.message
+          : "Batch audit interrupted. You can resume without losing flagged results."
+      );
+      setIsPaused(nextIndexRef.current < queue.length);
+    } finally {
+      abortControllerRef.current = null;
+      setIsAuditing(false);
+    }
+  };
+
   const handleStartAudit = async () => {
-    if (!file) {
-      setErrorMessage("Please select your tweets.js file first.");
+    if (filteredTweetsInRange.length === 0) {
+      setFileError("No original tweets found inside the selected date range.");
       return;
     }
 
-    setLoading(true);
-    setErrorMessage("");
-    setResults(null);
+    const queue =
+      sampleLimit > 0 ? filteredTweetsInRange.slice(0, sampleLimit) : filteredTweetsInRange;
 
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("persona", selectedPersona);
-    formData.append("limit", sampleLimit.toString());
+    runQueueRef.current = queue;
+    nextIndexRef.current = 0;
+    setAuditedCount(0);
+    setTargetCount(queue.length);
+    setFlaggedTweets([]);
 
-    try {
-      const response = await fetch("http://127.0.0.1:8000/api/audit", {
-        method: "POST",
-        body: formData,
-      });
+    await runBatchLoop();
+  };
 
-      if (!response.ok) {
-        throw new Error(`Server returned ${response.status}: ${response.statusText}`);
-      }
+  const handlePause = () => {
+    pauseRequestedRef.current = true;
+  };
 
-      const data = await response.json();
-      setResults({
-        totalAudited: data.total_audited,
-        totalFlagged: data.total_flagged,
-        tweets: data.flagged_tweets || [],
-      });
-    } catch (err: any) {
-      setErrorMessage(
-        err.message || "Failed to reach backend. Make sure your FastAPI server is running on port 8000."
-      );
-    } finally {
-      setLoading(false);
+  const handleResume = async () => {
+    if (nextIndexRef.current < runQueueRef.current.length) {
+      await runBatchLoop();
     }
   };
 
-  // Export flagged tweets directly into a downloadable CSV
-  const handleDownloadCSV = () => {
-    if (!results || results.tweets.length === 0) return;
-
-    const headers = ["tweet_id", "tweet_url", "category", "confidence", "reason", "tweet_text"];
-    const rows = results.tweets.map((t) => [
-      `"${t.id}"`,
-      `"${t.tweet_url}"`,
-      `"${t.category}"`,
-      t.confidence,
-      `"${t.reason.replace(/"/g, '""')}"`,
-      `"${t.text.replace(/"/g, '""')}"`,
-    ]);
-
-    const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", `flagged_tweets_${selectedPersona}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleStop = () => {
+    pauseRequestedRef.current = true;
+    abortControllerRef.current?.abort();
+    setIsAuditing(false);
+    setIsPaused(false);
   };
 
+  const plannedCount =
+    sampleLimit > 0
+      ? Math.min(sampleLimit, filteredTweetsInRange.length)
+      : filteredTweetsInRange.length;
+
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 py-10 px-4 sm:px-8">
-      <div className="max-w-3xl mx-auto space-y-8">
-        
-        {/* Header */}
-        <div className="text-center space-y-2">
-          <span className="inline-block bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs px-3 py-1 rounded-full font-medium">
-            Free Local Testing Mode
-          </span>
-          <h1 className="text-3xl font-extrabold text-white tracking-tight sm:text-4xl">
-            TweetAudit
-          </h1>
-          <p className="text-slate-400 text-sm sm:text-base">
-            Upload only your extracted <code className="text-emerald-400 font-mono">data/tweets.js</code> file to audit posts against custom personas.
-          </p>
-        </div>
+    <div className="min-h-screen flex flex-col">
+      <HeaderBar
+        backendStatus={backendStatus}
+        hasSessionData={Boolean(archiveSummary)}
+        onRetryHealth={checkBackendHealth}
+        onClearSession={handleClearSession}
+      />
 
-        {/* Step 1: Upload Box */}
-        <section className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-md space-y-3">
-          <label className="block text-sm font-semibold text-slate-300">
-            1. Select your tweets.js file
-          </label>
-          <div className="border-2 border-dashed border-slate-800 hover:border-slate-700 transition rounded-lg p-6 text-center bg-slate-950/50 cursor-pointer relative">
-            <input
-              type="file"
-              accept=".js,.json"
-              onChange={handleFileChange}
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-            />
-            <div className="text-sm font-medium text-slate-200">
-              {file ? file.name : "Click here or drop your tweets.js file"}
-            </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Supports <code className="text-slate-400">tweets.js</code> directly from your unzipped archive.
-            </p>
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
+        {backendStatus === "offline" && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 flex items-start sm:items-center gap-2">
+            <Terminal className="h-4 w-4 text-amber-300 shrink-0 mt-0.5 sm:mt-0" />
+            <span>
+              FastAPI backend is not reachable at <code className="font-mono">{API_BASE_URL}</code>.
+              Start it with{" "}
+              <code className="font-mono bg-slate-950/80 px-1.5 py-0.5 rounded">
+                uvicorn scr.main:app --reload --port 8000
+              </code>
+            </span>
           </div>
-          {errorMessage && (
-            <p className="text-xs text-red-400 font-medium pt-1">{errorMessage}</p>
-          )}
-        </section>
-
-        {/* Step 2: Persona Selection */}
-        <section className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-md space-y-4">
-          <div className="flex justify-between items-center">
-            <label className="block text-sm font-semibold text-slate-300">
-              2. Select Audit Persona
-            </label>
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <span>Test batch limit:</span>
-              <select
-                value={sampleLimit}
-                onChange={(e) => setSampleLimit(Number(e.target.value))}
-                className="bg-slate-800 border border-slate-700 text-slate-200 rounded px-2 py-1"
-              >
-                <option value={5}>5 Tweets</option>
-                <option value={10}>10 Tweets</option>
-                <option value={20}>20 Tweets</option>
-                <option value={50}>50 Tweets</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            {PERSONAS.map((item) => {
-              const isSelected = selectedPersona === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setSelectedPersona(item.id)}
-                  className={`text-left p-4 rounded-lg border transition ${
-                    isSelected
-                      ? "border-emerald-500 bg-emerald-950/30 text-white"
-                      : "border-slate-800 bg-slate-950/40 text-slate-400 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="font-semibold text-sm mb-1 text-slate-200">{item.label}</div>
-                  <div className="text-xs text-slate-400 leading-relaxed">{item.desc}</div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Start Button */}
-        <button
-          onClick={handleStartAudit}
-          disabled={!file || loading}
-          className="w-full py-3.5 px-6 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition text-white shadow-lg"
-        >
-          {loading ? "Auditing Posts..." : `Start Free Audit (${sampleLimit} Tweets)`}
-        </button>
-
-        {/* Results Section */}
-        {results && (
-          <section className="bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-md space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
-              <div>
-                <h2 className="text-lg font-bold text-white">Audit Complete</h2>
-                <p className="text-xs text-slate-400">
-                  Scanned {results.totalAudited} tweets | Flagged {results.totalFlagged} for deletion
-                </p>
-              </div>
-
-              {results.tweets.length > 0 && (
-                <button
-                  onClick={handleDownloadCSV}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-lg transition"
-                >
-                  Download Cleanup CSV
-                </button>
-              )}
-            </div>
-
-            {results.tweets.length === 0 ? (
-              <p className="text-sm text-slate-400 py-4 text-center">
-                No tweets were flagged under this persona.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {results.tweets.map((tweet) => (
-                  <div key={tweet.id} className="p-4 rounded-lg bg-slate-950 border border-slate-800 space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-red-400 uppercase tracking-wider">
-                        {tweet.category}
-                      </span>
-                      <a
-                        href={tweet.tweet_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-slate-500 hover:text-slate-300 underline"
-                      >
-                        View Post
-                      </a>
-                    </div>
-                    <p className="text-sm text-slate-200">"{tweet.text}"</p>
-                    <p className="text-xs text-slate-400">
-                      <span className="font-semibold text-slate-300">Reason:</span> {tweet.reason}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
         )}
 
-      </div>
-    </main>
+        <UploadDropzone
+          summary={archiveSummary}
+          extractingStatus={extractingStatus}
+          error={fileError}
+          disabled={isAuditing}
+          onSelectFiles={handleSelectFiles}
+          onClearFile={handleClearSession}
+        />
+
+        <AuditConfigPanel
+          selectedPersona={selectedPersona}
+          onSelectPersona={setSelectedPersona}
+          startDate={startDate}
+          endDate={endDate}
+          earliestDate={archiveSummary?.earliestDateIso ?? null}
+          latestDate={archiveSummary?.latestDateIso ?? null}
+          onChangeDateRange={(s, e) => {
+            setStartDate(s);
+            setEndDate(e);
+          }}
+          rangeCount={filteredTweetsInRange.length}
+          skipLinkOnly={skipLinkOnly}
+          onToggleSkipLinkOnly={setSkipLinkOnly}
+          sampleLimit={sampleLimit}
+          onChangeLimit={setSampleLimit}
+          username={username}
+          onChangeUsername={setUsername}
+          disabled={isAuditing}
+        />
+
+        <div className="space-y-3">
+          {isAuditing ? (
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={handlePause}
+                className="flex-1 py-3.5 px-6 rounded-xl font-semibold bg-amber-600 hover:bg-amber-500 transition text-white flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Pause className="h-4 w-4" />
+                Pause After Current Batch ({auditedCount.toLocaleString()} / {targetCount.toLocaleString()})
+              </button>
+              <button
+                type="button"
+                onClick={handleStop}
+                className="py-3.5 px-5 rounded-xl font-semibold border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Square className="h-4 w-4 fill-current" />
+                Stop
+              </button>
+            </div>
+          ) : isPaused ? (
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={handleResume}
+                className="flex-1 py-3.5 px-6 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-500 transition text-white flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                Resume Audit ({(targetCount - auditedCount).toLocaleString()} remaining)
+              </button>
+              <button
+                type="button"
+                onClick={handleStartAudit}
+                className="py-3.5 px-5 rounded-xl font-semibold border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 cursor-pointer"
+              >
+                Restart
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleStartAudit}
+              disabled={!archiveSummary || plannedCount === 0}
+              className="w-full py-3.5 px-6 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed transition text-white shadow-lg shadow-emerald-950/40 flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {extractingStatus ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Preparing Archive...
+                </>
+              ) : (
+                <>
+                  <Play className="h-4 w-4 fill-current" />
+                  Start Batched Audit ({plannedCount.toLocaleString()}{" "}
+                  {plannedCount === 1 ? "Tweet" : "Tweets"})
+                </>
+              )}
+            </button>
+          )}
+
+          {apiError && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200 flex items-start gap-2">
+              <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+              <span>{apiError}</span>
+            </div>
+          )}
+        </div>
+
+        {hasRun && (
+          <ResultsDashboard
+            totalAudited={auditedCount}
+            totalTarget={targetCount}
+            isAuditing={isAuditing}
+            isPaused={isPaused}
+            selectedPersona={selectedPersona}
+            tweets={flaggedTweets}
+          />
+        )}
+      </main>
+    </div>
   );
 }
