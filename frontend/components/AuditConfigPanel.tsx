@@ -11,9 +11,14 @@ import {
   CalendarRange,
   SlidersHorizontal,
   ArrowRight,
+  History,
 } from "lucide-react";
 import { addYearsIso, clampEndDateToMaxWindow } from "@/lib/archivePreview";
-import { MAX_WINDOW_YEARS, PERSONAS, type PersonaId } from "@/lib/types";
+import {
+  MAX_WINDOW_YEARS,
+  PERSONAS,
+  type PersonaId,
+} from "@/lib/types";
 
 interface AuditConfigPanelProps {
   selectedPersona: PersonaId;
@@ -24,6 +29,11 @@ interface AuditConfigPanelProps {
   latestDate: string | null;
   onChangeDateRange: (start: string, end: string) => void;
   rangeCount: number;
+  remainingCount: number;
+  savedAuditedCount: number;
+  skipAlreadyAudited: boolean;
+  onToggleSkipAlreadyAudited: (val: boolean) => void;
+  onResetSavedHistory: () => void;
   skipLinkOnly: boolean;
   onToggleSkipLinkOnly: (val: boolean) => void;
   sampleLimit: number;
@@ -42,10 +52,10 @@ const PERSONA_ICONS: Record<PersonaId, typeof Briefcase> = {
 };
 
 const LIMIT_OPTIONS = [
-  { value: 20, label: "First 20 tweets (Quick sample)" },
-  { value: 100, label: "First 100 tweets (5 batches)" },
-  { value: 500, label: "First 500 tweets (25 batches)" },
-  { value: 0, label: "All tweets in selected 5-year range" },
+  { value: 0, label: "All your tweets" },
+  { value: 1000, label: "First 1,000 tweets" },
+  { value: 100, label: "First 100 tweets" },
+  { value: 5, label: "First 5 tweets" },
 ];
 
 export function AuditConfigPanel({
@@ -57,6 +67,11 @@ export function AuditConfigPanel({
   latestDate,
   onChangeDateRange,
   rangeCount,
+  remainingCount,
+  savedAuditedCount,
+  skipAlreadyAudited,
+  onToggleSkipAlreadyAudited,
+  onResetSavedHistory,
   skipLinkOnly,
   onToggleSkipLinkOnly,
   sampleLimit,
@@ -68,17 +83,17 @@ export function AuditConfigPanel({
   const activePersona = PERSONAS.find((p) => p.id === selectedPersona) ?? PERSONAS[0];
 
   const handleStartChange = (newStart: string) => {
-    const nextEnd = clampEndDateToMaxWindow(newStart, endDate || addYearsIso(newStart, MAX_WINDOW_YEARS), latestDate);
+    const nextEnd = endDate && endDate >= newStart ? endDate : latestDate ?? newStart;
     onChangeDateRange(newStart, nextEnd);
   };
 
   const handleEndChange = (newEnd: string) => {
-    if (!startDate) {
-      onChangeDateRange(startDate, newEnd);
-      return;
-    }
-    const clamped = clampEndDateToMaxWindow(startDate, newEnd, latestDate);
-    onChangeDateRange(startDate, clamped);
+    onChangeDateRange(startDate, startDate && newEnd < startDate ? startDate : newEnd);
+  };
+
+  const applyAllYears = () => {
+    if (!earliestDate || !latestDate) return;
+    onChangeDateRange(earliestDate, latestDate);
   };
 
   const applyFirstFiveYears = () => {
@@ -110,10 +125,6 @@ export function AuditConfigPanel({
     onChangeDateRange(boundedStart, latestDate);
   };
 
-  const maxAllowedEndForStart = startDate
-    ? clampEndDateToMaxWindow(startDate, addYearsIso(startDate, MAX_WINDOW_YEARS), latestDate)
-    : latestDate ?? undefined;
-
   return (
     <section className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-6 shadow-xl space-y-6">
       {/* 5-Year Max Date Window */}
@@ -125,11 +136,11 @@ export function AuditConfigPanel({
             </span>
             <h2 className="text-base font-semibold text-white flex items-center gap-2">
               <CalendarRange className="h-4 w-4 text-emerald-400" />
-              Select Date Range (Max {MAX_WINDOW_YEARS} Years per Scan)
+              Select Date Range
             </h2>
           </div>
           <span className="text-xs text-slate-400">
-            Capped at {MAX_WINDOW_YEARS} years so large archives stay fast
+            Scan all years at once or pick any custom / 5-year window
           </span>
         </div>
 
@@ -148,14 +159,12 @@ export function AuditConfigPanel({
           </label>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-slate-300">
-              To Date (max {MAX_WINDOW_YEARS} yrs from start)
-            </span>
+            <span className="text-xs font-medium text-slate-300">To Date</span>
             <input
               type="date"
               value={endDate}
               min={startDate || earliestDate || undefined}
-              max={maxAllowedEndForStart}
+              max={latestDate ?? undefined}
               disabled={!earliestDate || disabled}
               onChange={(e) => handleEndChange(e.target.value)}
               className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50 focus:outline-none focus:border-emerald-500"
@@ -165,6 +174,14 @@ export function AuditConfigPanel({
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={!earliestDate || !latestDate || disabled}
+              onClick={applyAllYears}
+              className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-40 px-2.5 py-1 text-xs font-semibold text-emerald-300 transition cursor-pointer"
+            >
+              All Years
+            </button>
             <button
               type="button"
               disabled={!earliestDate || disabled}
@@ -194,8 +211,8 @@ export function AuditConfigPanel({
           <div className="text-xs font-medium text-slate-300">
             {earliestDate ? (
               <span>
-                <span className="text-emerald-300 font-bold">{rangeCount.toLocaleString()}</span>{" "}
-                original tweets in this window
+                <span className="text-emerald-300 font-bold">{remainingCount.toLocaleString()}</span>{" "}
+                remaining ({rangeCount.toLocaleString()} in range)
               </span>
             ) : (
               <span className="text-slate-500">Load an archive to unlock date range</span>
@@ -203,16 +220,43 @@ export function AuditConfigPanel({
           </div>
         </div>
 
-        <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
-          <input
-            type="checkbox"
-            checked={skipLinkOnly}
-            disabled={disabled}
-            onChange={(e) => onToggleSkipLinkOnly(e.target.checked)}
-            className="rounded border-slate-700 bg-slate-950 text-emerald-500 focus:ring-emerald-500"
-          />
-          Skip link-only / media-only tweets (e.g. bare <code className="text-slate-400">https://t.co/...</code> posts) to save batches
-        </label>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={skipAlreadyAudited}
+                disabled={disabled}
+                onChange={(e) => onToggleSkipAlreadyAudited(e.target.checked)}
+                className="rounded border-slate-700 bg-slate-950 text-emerald-500 focus:ring-emerald-500"
+              />
+              Skip already-audited tweets ({savedAuditedCount.toLocaleString()} saved locally)
+            </label>
+
+            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={skipLinkOnly}
+                disabled={disabled}
+                onChange={(e) => onToggleSkipLinkOnly(e.target.checked)}
+                className="rounded border-slate-700 bg-slate-950 text-emerald-500 focus:ring-emerald-500"
+              />
+              Skip bare <code className="text-slate-400">https://t.co/...</code> links
+            </label>
+          </div>
+
+          {savedAuditedCount > 0 && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onResetSavedHistory}
+              className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-rose-300 disabled:opacity-40 transition cursor-pointer shrink-0"
+            >
+              <History className="h-3.5 w-3.5" />
+              Reset saved history
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Persona Selector */}
@@ -285,7 +329,7 @@ export function AuditConfigPanel({
         <label className="block space-y-1.5">
           <span className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
             <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" />
-            Tweets to Audit in This Run
+            Tweets to Audit
           </span>
           <select
             value={sampleLimit}
@@ -296,7 +340,7 @@ export function AuditConfigPanel({
             {LIMIT_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.value === 0 && earliestDate
-                  ? `All in range (${rangeCount.toLocaleString()} tweets)`
+                  ? `All your tweets (${remainingCount.toLocaleString()} remaining)`
                   : opt.label}
               </option>
             ))}
@@ -306,14 +350,14 @@ export function AuditConfigPanel({
         <label className="block space-y-1.5">
           <span className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
             <AtSign className="h-3.5 w-3.5 text-slate-400" />
-            Your X Handle (for direct tweet links)
+            Your X Handle
           </span>
           <input
             type="text"
             value={username}
             disabled={disabled}
             onChange={(e) => onChangeUsername(e.target.value)}
-            placeholder="e.g. yourhandle (defaults to i/web)"
+            placeholder="e.g. yourhandle"
             className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 disabled:opacity-50 focus:outline-none focus:border-emerald-500"
           />
         </label>

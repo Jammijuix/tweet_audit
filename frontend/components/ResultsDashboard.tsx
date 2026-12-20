@@ -22,6 +22,11 @@ interface ResultsDashboardProps {
   isPaused: boolean;
   selectedPersona: PersonaId;
   tweets: FlaggedTweet[];
+  deletedIds: Set<string>;
+  keptIds: Set<string>;
+  onToggleDeleted: (id: string) => void;
+  onToggleKeep: (id: string) => void;
+  statusNote?: string;
 }
 
 function downloadCsvFile(filename: string, headers: string[], rows: Array<Array<string | number>>) {
@@ -48,12 +53,15 @@ export function ResultsDashboard({
   isPaused,
   selectedPersona,
   tweets,
+  deletedIds,
+  keptIds,
+  onToggleDeleted,
+  onToggleKeep,
+  statusNote,
 }: ResultsDashboardProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [sortBy, setSortBy] = useState<SortOption>("confidence_desc");
-  const [keptIds, setKeptIds] = useState<Set<string>>(() => new Set());
-  const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set());
   const [page, setPage] = useState<number>(1);
 
   const categories = useMemo(() => {
@@ -98,23 +106,9 @@ export function ResultsDashboard({
     [tweets, keptIds, deletedIds]
   );
 
-  const toggleKeep = (id: string) => {
-    setKeptIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
+  const toggleKeep = (id: string) => onToggleKeep(id);
 
-  const toggleDeleted = (id: string) => {
-    setDeletedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
+  const toggleDeleted = (id: string) => onToggleDeleted(id);
 
   const handleOpenNextOnX = () => {
     const next = pendingToDelete[0];
@@ -160,10 +154,12 @@ export function ResultsDashboard({
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
             {isAuditing
-              ? `Scanning batches... ${totalAudited.toLocaleString()} of ${totalTarget.toLocaleString()} evaluated (${progressPct}%)`
+              ? `Scanning batches... ${totalAudited.toLocaleString()} of ${totalTarget.toLocaleString()} evaluated (${progressPct}%)${statusNote ? ` • ${statusNote}` : ""}`
               : isPaused
-                ? `Paused at ${totalAudited.toLocaleString()} of ${totalTarget.toLocaleString()} tweets.`
-                : `Completed ${totalAudited.toLocaleString()} tweets. Only flagged posts are shown below.`}
+                ? `Paused at ${totalAudited.toLocaleString()} of ${totalTarget.toLocaleString()} tweets. Saved locally in your browser.`
+                : totalTarget > 0
+                  ? `Completed ${totalAudited.toLocaleString()} tweets. Only flagged posts are shown below.`
+                  : "Loaded saved flagged tweets from your local browser history."}
           </p>
         </div>
 

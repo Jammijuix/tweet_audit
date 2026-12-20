@@ -6,15 +6,18 @@ import { HeaderBar } from "@/components/HeaderBar";
 import { UploadDropzone } from "@/components/UploadDropzone";
 import { AuditConfigPanel } from "@/components/AuditConfigPanel";
 import { ResultsDashboard } from "@/components/ResultsDashboard";
+import { loadArchiveFromFiles } from "@/lib/archivePreview";
 import {
-  addYearsIso,
-  clampEndDateToMaxWindow,
-  loadArchiveFromFiles,
-} from "@/lib/archivePreview";
+  clearPersonaState,
+  createEmptyPersonaState,
+  loadPersonaState,
+  mergeAuditedIds,
+  mergeFlaggedTweets,
+  savePersonaState,
+} from "@/lib/auditState";
 import {
   API_BASE_URL,
   CLIENT_BATCH_SIZE,
-  MAX_WINDOW_YEARS,
   type ArchiveSummary,
   type BackendStatus,
   type BatchAuditResponse,
@@ -24,23 +27,37 @@ import {
 } from "@/lib/types";
 
 const BARE_TCO_REGEX = /^(?:https?:\/\/t\.co\/\S+\s*)+$/i;
+const AUTO_CONCURRENCY = 1;
+const WAVE_COOLDOWN_MS = 2500;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
 
 export default function AuditPage() {
   const [backendStatus, setBackendStatus] = useState<BackendStatus>("checking");
 
-  // Ephemeral session archive state (cleared automatically when tab closes)
+  // Ephemeral session archive state (tweet text stays in tab memory only)
   const [archiveSummary, setArchiveSummary] = useState<ArchiveSummary | null>(null);
   const [originalTweets, setOriginalTweets] = useState<ParsedTweet[]>([]);
   const [extractingStatus, setExtractingStatus] = useState<string>("");
   const [fileError, setFileError] = useState<string>("");
 
-  // 5-year max date range & persona configuration
+  // Date range, persona & speed configuration
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [skipLinkOnly, setSkipLinkOnly] = useState<boolean>(true);
+  const [skipAlreadyAudited, setSkipAlreadyAudited] = useState<boolean>(true);
   const [selectedPersona, setSelectedPersona] = useState<PersonaId>("corporate");
-  const [sampleLimit, setSampleLimit] = useState<number>(100);
+  const [sampleLimit, setSampleLimit] = useState<number>(0);
   const [username, setUsername] = useState<string>("");
+
+  // Saved local browser history (mirrors CLI state.py without any server DB)
+  const [auditedIds, setAuditedIds] = useState<Set<string>>(() => new Set());
+  const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set());
+  const [keptIds, setKeptIds] = useState<Set<string>>(() => new Set());
 
   // Batched audit execution state
   const [isAuditing, setIsAuditing] = useState<boolean>(false);
@@ -50,11 +67,79 @@ export default function AuditPage() {
   const [targetCount, setTargetCount] = useState<number>(0);
   const [flaggedTweets, setFlaggedTweets] = useState<FlaggedTweet[]>([]);
   const [hasRun, setHasRun] = useState<boolean>(false);
+  const [statusNote, setStatusNote] = useState<string>("");
 
   const runQueueRef = useRef<ParsedTweet[]>([]);
   const nextIndexRef = useRef<number>(0);
   const pauseRequestedRef = useRef<boolean>(false);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const startedAtRef = useRef<number>(0);
+
+  // Refs for latest saved state inside async worker loops
+  const auditedIdsRef = useRef<Set<string>>(new Set());
+  const flaggedTweetsRef = useRef<FlaggedTweet[]>([]);
+  const deletedIdsRef = useRef<Set<string>>(new Set());
+  const keptIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    auditedIdsRef.current = auditedIds;
+  }, [auditedIds]);
+
+  useEffect(() => {
+    flaggedTweetsRef.current = flaggedTweets;
+  }, [flaggedTweets]);
+
+  useEffect(() => {
+    deletedIdsRef.current = deletedIds;
+  }, [deletedIds]);
+
+  useEffect(() => {
+    keptIdsRef.current = keptIds;
+  }, [keptIds]);
+
+  const persistCurrentState = useCallback(
+    (
+      persona: PersonaId,
+      nextAudited: Set<string>,
+      nextFlagged: FlaggedTweet[],
+      nextDeleted: Set<string>,
+      nextKept: Set<string>
+    ) => {
+      savePersonaState({
+        persona,
+        auditedIds: Array.from(nextAudited),
+        flaggedTweets: nextFlagged,
+        deletedIds: Array.from(nextDeleted),
+        keptIds: Array.from(nextKept),
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    []
+  );
+
+  // Restore saved local history whenever persona changes (matches state.py resume)
+  useEffect(() => {
+    let ignore = false;
+    async function restore() {
+      const saved = loadPersonaState(selectedPersona);
+      if (ignore) return;
+      const nextAudited = new Set(saved.auditedIds);
+      const nextDeleted = new Set(saved.deletedIds);
+      const nextKept = new Set(saved.keptIds);
+      setAuditedIds(nextAudited);
+      setFlaggedTweets(saved.flaggedTweets);
+      setDeletedIds(nextDeleted);
+      setKeptIds(nextKept);
+      setHasRun(saved.flaggedTweets.length > 0 || saved.auditedIds.length > 0);
+      setAuditedCount(0);
+      setTargetCount(0);
+      setIsPaused(false);
+    }
+    void restore();
+    return () => {
+      ignore = true;
+    };
+  }, [selectedPersona]);
 
   const checkBackendHealth = useCallback(async () => {
     setBackendStatus("checking");
@@ -98,30 +183,23 @@ export default function AuditPage() {
     });
   }, [originalTweets, startDate, endDate, skipLinkOnly]);
 
+  const remainingTweetsToAudit = useMemo(() => {
+    if (!skipAlreadyAudited) return filteredTweetsInRange;
+    return filteredTweetsInRange.filter((t) => !auditedIds.has(t.id));
+  }, [filteredTweetsInRange, skipAlreadyAudited, auditedIds]);
+
   const handleSelectFiles = async (files: File[]) => {
     setFileError("");
     setApiError("");
-    setHasRun(false);
-    setFlaggedTweets([]);
-    setAuditedCount(0);
-    setTargetCount(0);
 
     try {
       const loaded = await loadArchiveFromFiles(files, (msg) => setExtractingStatus(msg));
       setArchiveSummary(loaded.summary);
       setOriginalTweets(loaded.originalTweets);
 
-      const earliest = loaded.summary.earliestDateIso;
-      const latest = loaded.summary.latestDateIso;
-      if (earliest) {
-        setStartDate(earliest);
-        setEndDate(
-          clampEndDateToMaxWindow(earliest, addYearsIso(earliest, MAX_WINDOW_YEARS), latest)
-        );
-      } else {
-        setStartDate("");
-        setEndDate("");
-      }
+      // Default to ALL years so users can scan from account inception to today right away
+      setStartDate(loaded.summary.earliestDateIso ?? "");
+      setEndDate(loaded.summary.latestDateIso ?? "");
     } catch (err: unknown) {
       setArchiveSummary(null);
       setOriginalTweets([]);
@@ -148,8 +226,40 @@ export default function AuditPage() {
     setIsPaused(false);
     setAuditedCount(0);
     setTargetCount(0);
-    setFlaggedTweets([]);
+    setStatusNote("");
+  };
+
+  const handleResetSavedHistory = () => {
+    clearPersonaState(selectedPersona);
+    const empty = createEmptyPersonaState(selectedPersona);
+    setAuditedIds(new Set(empty.auditedIds));
+    setFlaggedTweets(empty.flaggedTweets);
+    setDeletedIds(new Set(empty.deletedIds));
+    setKeptIds(new Set(empty.keptIds));
     setHasRun(false);
+    setAuditedCount(0);
+    setTargetCount(0);
+    setStatusNote("");
+  };
+
+  const handleToggleDeleted = (id: string) => {
+    setDeletedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      persistCurrentState(selectedPersona, auditedIdsRef.current, flaggedTweetsRef.current, next, keptIdsRef.current);
+      return next;
+    });
+  };
+
+  const handleToggleKeep = (id: string) => {
+    setKeptIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      persistCurrentState(selectedPersona, auditedIdsRef.current, flaggedTweetsRef.current, deletedIdsRef.current, next);
+      return next;
+    });
   };
 
   const runBatchLoop = async () => {
@@ -158,9 +268,86 @@ export default function AuditPage() {
     setHasRun(true);
     setApiError("");
     pauseRequestedRef.current = false;
+    startedAtRef.current = Date.now();
+    const startingCompleted = nextIndexRef.current;
 
     const queue = runQueueRef.current;
     const handle = username.trim() || "i/web";
+    const concurrency = AUTO_CONCURRENCY;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    let completedInThisLoop = startingCompleted;
+    let encounteredError: Error | null = null;
+
+    const processSingleBatch = async (batch: ParsedTweet[]) => {
+      const response = await fetch(`${API_BASE_URL}/api/audit/batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          persona: selectedPersona,
+          username: handle,
+          tweets: batch.map((t) => ({
+            id: t.id,
+            full_text: t.full_text,
+            created_at: t.created_at,
+          })),
+        }),
+      });
+
+      if (!response.ok) {
+        let detail = `${response.status} ${response.statusText}`;
+        try {
+          const errBody = (await response.json()) as { detail?: string };
+          if (errBody?.detail) detail = errBody.detail;
+        } catch {
+          // Ignore non-JSON error body
+        }
+        throw new Error(detail);
+      }
+
+      const data = (await response.json()) as BatchAuditResponse;
+
+      // Record audited IDs & flagged tweets locally (mirrors CLI state.py)
+      const nextAuditedSet = new Set(
+        mergeAuditedIds(
+          Array.from(auditedIdsRef.current),
+          batch.map((t) => t.id)
+        )
+      );
+      const nextFlaggedList =
+        data.flagged_tweets?.length > 0
+          ? mergeFlaggedTweets(flaggedTweetsRef.current, data.flagged_tweets)
+          : flaggedTweetsRef.current;
+
+      auditedIdsRef.current = nextAuditedSet;
+      flaggedTweetsRef.current = nextFlaggedList;
+      setAuditedIds(nextAuditedSet);
+      setFlaggedTweets(nextFlaggedList);
+      persistCurrentState(
+        selectedPersona,
+        nextAuditedSet,
+        nextFlaggedList,
+        deletedIdsRef.current,
+        keptIdsRef.current
+      );
+
+      completedInThisLoop += batch.length;
+      setAuditedCount(completedInThisLoop);
+
+      const elapsedSec = Math.max(1, (Date.now() - startedAtRef.current) / 1000);
+      const doneThisRun = completedInThisLoop - startingCompleted;
+      const ratePerMin = Math.round((doneThisRun / elapsedSec) * 60);
+      const remaining = Math.max(0, queue.length - completedInThisLoop);
+      const etaMin = ratePerMin > 0 ? Math.ceil(remaining / ratePerMin) : 0;
+      setStatusNote(
+        ratePerMin > 0
+          ? `~${ratePerMin.toLocaleString()} tweets/min${remaining > 0 ? ` • ~${etaMin} min left` : ""}`
+          : ""
+      );
+      setBackendStatus("online");
+    };
 
     try {
       while (nextIndexRef.current < queue.length) {
@@ -169,55 +356,45 @@ export default function AuditPage() {
           return;
         }
 
-        const batch = queue.slice(nextIndexRef.current, nextIndexRef.current + CLIENT_BATCH_SIZE);
-        const controller = new AbortController();
-        abortControllerRef.current = controller;
+        const wave: ParsedTweet[][] = [];
+        for (let w = 0; w < concurrency && nextIndexRef.current < queue.length; w += 1) {
+          const batch = queue.slice(nextIndexRef.current, nextIndexRef.current + CLIENT_BATCH_SIZE);
+          nextIndexRef.current += batch.length;
+          wave.push(batch);
+        }
 
-        const response = await fetch(`${API_BASE_URL}/api/audit/batch`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            persona: selectedPersona,
-            username: handle,
-            tweets: batch.map((t) => ({
-              id: t.id,
-              full_text: t.full_text,
-              created_at: t.created_at,
-            })),
-          }),
-        });
-
-        if (!response.ok) {
-          let detail = `${response.status} ${response.statusText}`;
-          try {
-            const errBody = (await response.json()) as { detail?: string };
-            if (errBody?.detail) detail = errBody.detail;
-          } catch {
-            // Ignore non-JSON error body
+        const results = await Promise.allSettled(wave.map((b) => processSingleBatch(b)));
+        const firstRejected = results.find((r) => r.status === "rejected");
+        if (firstRejected && firstRejected.status === "rejected") {
+          const reason = firstRejected.reason;
+          if (reason instanceof DOMException && reason.name === "AbortError") {
+            return;
           }
-          throw new Error(detail);
+          encounteredError = reason instanceof Error ? reason : new Error(String(reason));
+          // Rewind pointer to the start of the failed wave so Resume retries cleanly
+          const completedCountInWave = results.reduce(
+            (acc, r, idx) => (r.status === "fulfilled" ? acc + wave[idx].length : acc),
+            0
+          );
+          const waveTotal = wave.reduce((acc, b) => acc + b.length, 0);
+          if (completedCountInWave < waveTotal) {
+            nextIndexRef.current = Math.max(0, nextIndexRef.current - (waveTotal - completedCountInWave));
+          }
+          break;
         }
 
-        const data = (await response.json()) as BatchAuditResponse;
-        nextIndexRef.current += batch.length;
-        setAuditedCount(nextIndexRef.current);
-
-        if (data.flagged_tweets?.length > 0) {
-          setFlaggedTweets((prev) => [...prev, ...data.flagged_tweets]);
+        if (
+          nextIndexRef.current < queue.length &&
+          !pauseRequestedRef.current
+        ) {
+          await sleep(WAVE_COOLDOWN_MS);
         }
-        setBackendStatus("online");
       }
-    } catch (err: unknown) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        return;
+
+      if (encounteredError) {
+        setApiError(encounteredError.message);
+        setIsPaused(nextIndexRef.current < queue.length);
       }
-      setApiError(
-        err instanceof Error
-          ? err.message
-          : "Batch audit interrupted. You can resume without losing flagged results."
-      );
-      setIsPaused(nextIndexRef.current < queue.length);
     } finally {
       abortControllerRef.current = null;
       setIsAuditing(false);
@@ -225,19 +402,23 @@ export default function AuditPage() {
   };
 
   const handleStartAudit = async () => {
-    if (filteredTweetsInRange.length === 0) {
-      setFileError("No original tweets found inside the selected date range.");
+    if (remainingTweetsToAudit.length === 0) {
+      setFileError(
+        filteredTweetsInRange.length > 0
+          ? "All tweets in this range have already been audited! Uncheck 'Skip already-audited' or reset history to re-scan."
+          : "No original tweets found inside the selected date range."
+      );
       return;
     }
 
     const queue =
-      sampleLimit > 0 ? filteredTweetsInRange.slice(0, sampleLimit) : filteredTweetsInRange;
+      sampleLimit > 0 ? remainingTweetsToAudit.slice(0, sampleLimit) : remainingTweetsToAudit;
 
     runQueueRef.current = queue;
     nextIndexRef.current = 0;
     setAuditedCount(0);
     setTargetCount(queue.length);
-    setFlaggedTweets([]);
+    setStatusNote("");
 
     await runBatchLoop();
   };
@@ -261,8 +442,8 @@ export default function AuditPage() {
 
   const plannedCount =
     sampleLimit > 0
-      ? Math.min(sampleLimit, filteredTweetsInRange.length)
-      : filteredTweetsInRange.length;
+      ? Math.min(sampleLimit, remainingTweetsToAudit.length)
+      : remainingTweetsToAudit.length;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -308,6 +489,11 @@ export default function AuditPage() {
             setEndDate(e);
           }}
           rangeCount={filteredTweetsInRange.length}
+          remainingCount={remainingTweetsToAudit.length}
+          savedAuditedCount={auditedIds.size}
+          skipAlreadyAudited={skipAlreadyAudited}
+          onToggleSkipAlreadyAudited={setSkipAlreadyAudited}
+          onResetSavedHistory={handleResetSavedHistory}
           skipLinkOnly={skipLinkOnly}
           onToggleSkipLinkOnly={setSkipLinkOnly}
           sampleLimit={sampleLimit}
@@ -326,7 +512,7 @@ export default function AuditPage() {
                 className="flex-1 py-3.5 px-6 rounded-xl font-semibold bg-amber-600 hover:bg-amber-500 transition text-white flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Pause className="h-4 w-4" />
-                Pause After Current Batch ({auditedCount.toLocaleString()} / {targetCount.toLocaleString()})
+                Pause ({auditedCount.toLocaleString()} / {targetCount.toLocaleString()})
               </button>
               <button
                 type="button"
@@ -393,6 +579,11 @@ export default function AuditPage() {
             isPaused={isPaused}
             selectedPersona={selectedPersona}
             tweets={flaggedTweets}
+            deletedIds={deletedIds}
+            keptIds={keptIds}
+            onToggleDeleted={handleToggleDeleted}
+            onToggleKeep={handleToggleKeep}
+            statusNote={statusNote}
           />
         )}
       </main>
