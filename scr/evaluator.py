@@ -67,7 +67,7 @@ PROVIDER_DEFAULTS: dict[str, dict[str, str | bool]] = {
     "openrouter": {
         "label": "OpenRouter (Free & Paid Models)",
         "base_url": "https://openrouter.ai/api/v1",
-        "default_model": "meta-llama/llama-3.3-70b-instruct:free",
+        "default_model": "meta-llama/llama-3.3-70b-instruct",
         "requires_key": True,
     },
     "openai": {
@@ -134,13 +134,28 @@ def _strip_code_fences(text: str) -> str:
     return match.group(1).strip() if match else cleaned
 
 
+def _parse_retry_wait_seconds(resp: requests.Response, attempt: int) -> float:
+    retry_after = resp.headers.get("retry-after")
+    if retry_after:
+        try:
+            return max(1.0, min(float(retry_after) + 0.5, 60.0))
+        except ValueError:
+            pass
+    # Groq often includes "Please try again in 4.23s" inside the JSON error message.
+    match = re.search(r"try again in\s+(\d+(?:\.\d+)?)s", resp.text or "", flags=re.IGNORECASE)
+    if match:
+        return max(1.0, min(float(match.group(1)) + 0.5, 60.0))
+    return float(min(10 * (attempt + 1), 45))
+
+
 def _call_openai_compatible(
     provider: str,
     model: str,
     api_key: str,
     system_instruction: str,
     prompt: str,
-    max_retries: int = 3,
+    max_retries: int = 6,
+    use_json_mode: bool = True,
 ) -> str:
     meta = PROVIDER_DEFAULTS.get(provider)
     if not meta:
@@ -158,23 +173,25 @@ def _call_openai_compatible(
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
 
-    body = {
+    body: dict[str, object] = {
         "model": model,
         "temperature": 0.1,
-        "response_format": {"type": "json_object"},
+        "max_tokens": 2000,
         "messages": [
             {"role": "system", "content": system_instruction},
             {"role": "user", "content": prompt},
         ],
     }
+    if use_json_mode:
+        body["response_format"] = {"type": "json_object"}
 
     last_error: Exception | None = None
     for attempt in range(max_retries):
         try:
             resp = requests.post(endpoint, headers=headers, json=body, timeout=60)
             if resp.status_code == 429 and attempt < max_retries - 1:
-                wait_time = 10 * (attempt + 1)
-                logger.warning(f"Rate limit (429) on {provider}. Waiting {wait_time}s before retry...")
+                wait_time = _parse_retry_wait_seconds(resp, attempt)
+                logger.warning(f"Rate limit (429) on {provider}. Waiting {wait_time:.1f}s before retry...")
                 time.sleep(wait_time)
                 continue
             if not resp.ok:
@@ -187,7 +204,7 @@ def _call_openai_compatible(
         except Exception as exc:
             last_error = exc
             if "429" in str(exc) and attempt < max_retries - 1:
-                time.sleep(10 * (attempt + 1))
+                time.sleep(min(10 * (attempt + 1), 45))
                 continue
             raise
 
@@ -361,30 +378,42 @@ def evaluate_tweet_batch(
         system_instruction = (
             f"{selected['system_instruction']}\n\n"
             "You will receive a JSON array of tweets, each with an `id` and `text`. "
-            "Evaluate EVERY tweet independently and respond ONLY with a valid JSON object matching this exact shape:\n"
-            '{"items": [{"id": "<exact id>", "flagged": true/false, "confidence": 0.0-1.0, '
+            "Evaluate EVERY tweet independently and respond ONLY with a valid JSON object matching this exact shape "
+            "(where `items` is a JSON array, NOT a string):\n"
+            '{"items": [{"id": "<exact id>", "flagged": true, "confidence": 0.9, '
             '"category": "<short category or null>", "reason": "<concise reason>"}]}'
         )
-        try:
-            raw_text = _call_openai_compatible(
-                provider=prov,
-                model=resolved_model,
-                api_key=resolved_key,
-                system_instruction=system_instruction,
-                prompt=prompt,
-                max_retries=max_retries,
-            )
-            return _map_response(raw_text)
-        except ValueError:
-            raise
-        except ValidationError as ve:
-            logger.error(f"Validation error while parsing {prov} response: {ve}")
-            fallback = _fallback_result("validation_error", ve)
-            return {str(t.id): fallback for t in tweets}
-        except Exception as e:
-            logger.error(f"Error occurred while evaluating batch with {prov}: {e}")
-            fallback = _fallback_result("api_error", e)
-            return {str(t.id): fallback for t in tweets}
+        last_validation_err: ValidationError | None = None
+        for parse_attempt in range(2):
+            try:
+                raw_text = _call_openai_compatible(
+                    provider=prov,
+                    model=resolved_model,
+                    api_key=resolved_key,
+                    system_instruction=system_instruction,
+                    prompt=prompt,
+                    max_retries=max(max_retries, 6),
+                    use_json_mode=(parse_attempt == 0),
+                )
+                return _map_response(raw_text)
+            # ValidationError subclasses ValueError, so it must be caught first.
+            except ValidationError as ve:
+                last_validation_err = ve
+                logger.warning(
+                    f"Validation error parsing {prov} response (attempt {parse_attempt + 1}/2): {ve}"
+                )
+                if parse_attempt == 0:
+                    continue
+                fallback = _fallback_result("validation_error", ve)
+                return {str(t.id): fallback for t in tweets}
+            except ValueError:
+                raise
+            except Exception as e:
+                logger.error(f"Error occurred while evaluating batch with {prov}: {e}")
+                fallback = _fallback_result("api_error", e)
+                return {str(t.id): fallback for t in tweets}
+        fallback = _fallback_result("validation_error", last_validation_err or ValueError("Invalid batch JSON"))
+        return {str(t.id): fallback for t in tweets}
 
     # Gemini path (google-genai SDK)
     client = get_client(api_key)
