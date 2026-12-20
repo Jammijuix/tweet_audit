@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 def export_flagged_tweets_to_csv(
     state_results: dict,
-    output_file: Path = Path("Flagged_tweets.csv"),
+    output_file: Path = Path("flagged_tweets.csv"),
     username: str = "i/web") -> int:
     """Export all Flagged tweets to a csv matching the requested specification."""
 
@@ -45,16 +45,17 @@ def export_flagged_tweets_to_csv(
 
 def run_audit(
     archive_path: Path,
-    max_tweets: Optional[int]= None,
+    max_tweets: Optional[int] = None,
     delay_seconds: float = 6.0,
-    username:  str = "i/web"
-
+    username: str = "i/web",
+    persona: Optional[str] = None,
+    output_file: Path = Path("flagged_tweets.csv"),
 ) -> None:
     """Main orchestration pipeline:
     Streams archive -> Checks state -> Audits with Gemini -> Saves state -> Exports CSV.
     """
-    # 1. Ask the user in the CLI ONCE here
-    chosen_persona = select_personal_brand_category()
+    # 1. Resolve persona (prompt interactively only when not explicitly supplied)
+    chosen_persona = persona if persona is not None else select_personal_brand_category()
     logger.info(f"Running audit using persona: {chosen_persona}")
 
     path = Path(archive_path)
@@ -112,7 +113,7 @@ def run_audit(
 
     finally:
         # Always generate / update the CSV even on early termination
-        export_flagged_tweets_to_csv(state_manager.results, username=username)
+        export_flagged_tweets_to_csv(state_manager.results, output_file=output_file, username=username)
 
         print("\n" + "=" * 40)
         print("          AUDIT RUN SUMMARY          ")
@@ -120,7 +121,7 @@ def run_audit(
         print(f"Total Audited in System : {state_manager.get_total_audited()}")
         print(f"Total Flagged for Deletion: {state_manager.get_flagged_count()}")
         print(f"State Checkpoint Saved  : {state_manager.state_file.resolve()}")
-        print(f"Deletion CSV Output     : {Path('flagged_tweets.csv').resolve()}")
+        print(f"Deletion CSV Output     : {Path(output_file).resolve()}")
         print("=" * 40 + "\n")
 
 

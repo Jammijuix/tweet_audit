@@ -26,8 +26,9 @@ def test_export_flagged_to_csv(tmp_path: Path):
         assert reader[1] == {"tweet_url": "https://x.com/kelvin/status/103", "deleted": "False"}
 
 
-def test_run_audit_pipeline(tmp_path: Path, mocker):
+def test_run_audit_pipeline(tmp_path: Path, mocker, monkeypatch):
     """Verifies the runner pipeline loops through archive, skips retweets, and records state."""
+    monkeypatch.chdir(tmp_path)
     state_file = tmp_path / "test_state.json"
     archive_file = tmp_path / "tweets.js"
 
