@@ -31,6 +31,8 @@ const BARE_TCO_REGEX = /^(?:https?:\/\/t\.co\/\S+\s*)+$/i;
 const AUTO_CONCURRENCY = 1;
 const WAVE_COOLDOWN_MS = 2500;
 const THEME_STORAGE_KEY = "tweetaudit_theme";
+const LAST_PERSONA_KEY = "tweetaudit_last_persona";
+const LAST_USERNAME_KEY = "tweetaudit_last_username";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -87,6 +89,55 @@ export default function AuditPage() {
   const flaggedTweetsRef = useRef<FlaggedTweet[]>([]);
   const deletedIdsRef = useRef<Set<string>>(new Set());
   const keptIdsRef = useRef<Set<string>>(new Set());
+
+  // Restore last active persona & handle on return/reload (zero server DB)
+  useEffect(() => {
+    let ignore = false;
+    async function restorePreferences() {
+      const savedPersona = window.localStorage.getItem(LAST_PERSONA_KEY) as PersonaId | null;
+      const savedUsername = window.localStorage.getItem(LAST_USERNAME_KEY);
+      if (ignore) return;
+      if (
+        savedPersona === "corporate" ||
+        savedPersona === "anti_cringe" ||
+        savedPersona === "naija_street" ||
+        savedPersona === "sfw" ||
+        savedPersona === "clumsy_takes"
+      ) {
+        setSelectedPersona(savedPersona);
+      }
+      if (savedUsername) {
+        setUsername(savedUsername);
+      }
+    }
+    void restorePreferences();
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  const handleSelectPersona = (persona: PersonaId) => {
+    setSelectedPersona(persona);
+    window.localStorage.setItem(LAST_PERSONA_KEY, persona);
+  };
+
+  const handleChangeUsername = (value: string) => {
+    setUsername(value);
+    if (value.trim()) {
+      window.localStorage.setItem(LAST_USERNAME_KEY, value.trim());
+    }
+  };
+
+  // Warn before accidentally leaving or pressing Back while an audit is running
+  useEffect(() => {
+    if (!isAuditing) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isAuditing]);
 
   // Sync saved theme preference and watch OS theme changes when set to "system"
   useEffect(() => {
@@ -510,7 +561,7 @@ export default function AuditPage() {
 
               <AuditConfigPanel
                 selectedPersona={selectedPersona}
-                onSelectPersona={setSelectedPersona}
+                onSelectPersona={handleSelectPersona}
                 startDate={startDate}
                 endDate={endDate}
                 earliestDate={archiveSummary?.earliestDateIso ?? null}
@@ -530,7 +581,7 @@ export default function AuditPage() {
                 sampleLimit={sampleLimit}
                 onChangeLimit={setSampleLimit}
                 username={username}
-                onChangeUsername={setUsername}
+                onChangeUsername={handleChangeUsername}
                 disabled={isAuditing}
               />
 
