@@ -230,6 +230,54 @@ def test_evaluate_tweet_batch_with_groq_provider(mocker):
     assert called_url == "https://api.groq.com/openai/v1/chat/completions"
 
 
+def _openai_compatible_response(content: str) -> SimpleNamespace:
+    return SimpleNamespace(
+        ok=True,
+        status_code=200,
+        text="ok",
+        json=lambda: {"choices": [{"message": {"content": content}}]},
+    )
+
+
+def test_evaluate_tweet_batch_retries_without_json_mode_when_items_is_string(mocker):
+    """Verifies a malformed `items` string triggers a retry without JSON mode instead of raising."""
+    mock_post = mocker.patch("scr.evaluator.requests.post")
+    mock_post.side_effect = [
+        _openai_compatible_response('{"items": ":[{"}'),
+        _openai_compatible_response(
+            '{"items": [{"id": "77", "flagged": true, "confidence": 0.8, "category": "toxic_argument", "reason": "Hostile"}]}'
+        ),
+    ]
+
+    tweets = [BatchTweetInput(id="77", full_text="You are all idiots")]
+    results = evaluator.evaluate_tweet_batch(
+        tweets, persona="corporate", provider="openrouter", api_key="sk_test"
+    )
+
+    assert results["77"].flagged is True
+    assert results["77"].category == "toxic_argument"
+    assert mock_post.call_count == 2
+    first_body = mock_post.call_args_list[0].kwargs["json"]
+    second_body = mock_post.call_args_list[1].kwargs["json"]
+    assert "response_format" in first_body
+    assert "response_format" not in second_body
+
+
+def test_evaluate_tweet_batch_falls_back_when_items_is_string_twice(mocker):
+    """Verifies repeated malformed `items` returns validation_error fallbacks instead of raising."""
+    mock_post = mocker.patch("scr.evaluator.requests.post")
+    mock_post.return_value = _openai_compatible_response('{"items": ":[{"}')
+
+    tweets = [BatchTweetInput(id="88", full_text="Hello world")]
+    results = evaluator.evaluate_tweet_batch(
+        tweets, persona="corporate", provider="openrouter", api_key="sk_test"
+    )
+
+    assert mock_post.call_count == 2
+    assert results["88"].flagged is False
+    assert results["88"].category == "validation_error"
+
+
 def test_api_list_providers():
     """Verifies /api/providers returns supported providers including groq, grok, openrouter, gemini, and ollama."""
     res = asyncio.run(main.list_providers())
