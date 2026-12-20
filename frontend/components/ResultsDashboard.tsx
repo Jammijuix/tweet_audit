@@ -5,10 +5,6 @@ import {
   Download,
   ExternalLink,
   Search,
-  Trash2,
-  CheckCircle2,
-  ShieldCheck,
-  Filter,
   Check,
   ArrowUpRight,
 } from "lucide-react";
@@ -44,7 +40,12 @@ function downloadCsvFile(filename: string, headers: string[], rows: Array<Array<
   URL.revokeObjectURL(url);
 }
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 30;
+
+function formatCategoryLabel(raw: string | null): string {
+  const cleaned = (raw || "flagged").replaceAll("_", " ");
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
 
 export function ResultsDashboard({
   totalAudited,
@@ -106,10 +107,6 @@ export function ResultsDashboard({
     [tweets, keptIds, deletedIds]
   );
 
-  const toggleKeep = (id: string) => onToggleKeep(id);
-
-  const toggleDeleted = (id: string) => onToggleDeleted(id);
-
   const handleOpenNextOnX = () => {
     const next = pendingToDelete[0];
     if (!next) return;
@@ -146,20 +143,21 @@ export function ResultsDashboard({
   const progressPct = totalTarget > 0 ? Math.min(100, Math.round((totalAudited / totalTarget) * 100)) : 0;
 
   return (
-    <section className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-6 shadow-xl space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-800">
-        <div>
-          <h2 className="text-lg font-bold text-white">
-            Flagged Tweets Only ({tweets.length.toLocaleString()})
-          </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+    <div className="space-y-6">
+      {/* Header row + actions */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.02em] text-[#ededed]">
+            Flagged posts
+          </h1>
+          <p className="text-[14px] text-[#a1a1a6] tabular-nums">
             {isAuditing
-              ? `Scanning batches... ${totalAudited.toLocaleString()} of ${totalTarget.toLocaleString()} evaluated (${progressPct}%)${statusNote ? ` • ${statusNote}` : ""}`
+              ? `${totalAudited.toLocaleString()} of ${totalTarget.toLocaleString()} reviewed${statusNote ? ` · ${statusNote}` : ""}`
               : isPaused
-                ? `Paused at ${totalAudited.toLocaleString()} of ${totalTarget.toLocaleString()} tweets. Saved locally in your browser.`
+                ? `Paused at ${totalAudited.toLocaleString()} of ${totalTarget.toLocaleString()}`
                 : totalTarget > 0
-                  ? `Completed ${totalAudited.toLocaleString()} tweets. Only flagged posts are shown below.`
-                  : "Loaded saved flagged tweets from your local browser history."}
+                  ? `${totalAudited.toLocaleString()} reviewed · ${pendingToDelete.length.toLocaleString()} left to handle`
+                  : `${tweets.length.toLocaleString()} saved in this browser`}
           </p>
         </div>
 
@@ -169,149 +167,160 @@ export function ResultsDashboard({
               type="button"
               onClick={handleOpenNextOnX}
               disabled={pendingToDelete.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-40 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-semibold text-rose-200 transition cursor-pointer"
+              className="h-9 px-3.5 rounded-[8px] border border-[rgba(237,237,237,0.12)] bg-[#19191b] hover:bg-[#232325] disabled:opacity-40 text-[13px] font-medium text-[#ededed] inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
             >
-              Open Next on X ({pendingToDelete.length})
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadFullReportCsv}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 transition cursor-pointer"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Full Report CSV
+              Open next on X
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#a1a1a6]" strokeWidth={1.5} />
             </button>
             <button
               type="button"
               onClick={handleDownloadCleanupCsv}
               disabled={pendingToDelete.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
+              className="h-9 px-3.5 rounded-[8px] bg-[#ededed] hover:bg-white disabled:opacity-40 text-[13px] font-medium text-[#141415] inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
             >
-              <Download className="h-3.5 w-3.5" />
-              Cleanup CSV ({pendingToDelete.length})
+              <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadFullReportCsv}
+              className="h-9 px-3 rounded-[8px] text-[13px] text-[#85858b] hover:text-[#ededed] transition-colors duration-150 cursor-pointer"
+            >
+              Full report
             </button>
           </div>
         )}
       </div>
 
-      {/* Live Batch Progress Bar */}
+      {/* Stat row (numbers only, hairline separated) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="rounded-[12px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-5 py-4 space-y-2">
+          <p className="text-xs text-[#85858b]">Flagged</p>
+          <p className="text-[28px] leading-none font-medium text-[#ededed] tabular-nums">
+            {tweets.length.toLocaleString()}
+          </p>
+        </div>
+        <div className="rounded-[12px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-5 py-4 space-y-2">
+          <p className="text-xs text-[#85858b]">Pending</p>
+          <p className="text-[28px] leading-none font-medium text-[#ededed] tabular-nums">
+            {pendingToDelete.length.toLocaleString()}
+          </p>
+        </div>
+        <div className="rounded-[12px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-5 py-4 space-y-2">
+          <p className="text-xs text-[#85858b]">Deleted</p>
+          <p className="text-[28px] leading-none font-medium text-[#4cc38a] tabular-nums">
+            {deletedIds.size.toLocaleString()}
+          </p>
+        </div>
+        <div className="rounded-[12px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-5 py-4 space-y-2">
+          <p className="text-xs text-[#85858b]">Kept</p>
+          <p className="text-[28px] leading-none font-medium text-[#a1a1a6] tabular-nums">
+            {keptIds.size.toLocaleString()}
+          </p>
+        </div>
+      </div>
+
+      {/* Progress strip while scanning */}
       {(isAuditing || isPaused || totalTarget > 0) && (
-        <div className="space-y-1.5">
-          <div className="h-2 w-full rounded-full bg-slate-950 border border-slate-800 overflow-hidden">
+        <div className="space-y-2">
+          <div className="h-1 w-full rounded-full bg-[#232325] overflow-hidden">
             <div
-              className="h-full bg-emerald-500 transition-all duration-300"
-              style={{ width: `${progressPct}%` }}
+              className="h-full bg-[#ededed] origin-left transition-transform duration-300"
+              style={{ transform: `scaleX(${progressPct / 100})` }}
             />
           </div>
-          <div className="flex justify-between text-[11px] text-slate-400">
+          <div className="flex justify-between text-xs font-mono text-[#85858b] tabular-nums">
+            <span>{progressPct}% complete</span>
             <span>
-              Audited: {totalAudited.toLocaleString()} / {totalTarget.toLocaleString()}
-            </span>
-            <span>
-              Flagged: {tweets.length.toLocaleString()} • Deleted: {deletedIds.size.toLocaleString()} • Kept:{" "}
-              {keptIds.size.toLocaleString()}
+              {totalAudited.toLocaleString()} / {totalTarget.toLocaleString()}
             </span>
           </div>
-        </div>
-      )}
-
-      {/* Bulk-delete transparency note */}
-      {tweets.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3 text-xs text-slate-300 leading-relaxed">
-          <span className="font-semibold text-white">Deleting multiple flagged posts: </span>
-          Click <span className="text-rose-300 font-medium">Open on X</span> on any card (or{" "}
-          <span className="text-rose-300 font-medium">Open Next on X</span>) to delete directly in your logged-in X session and click{" "}
-          <span className="text-emerald-300 font-medium">Mark Deleted</span> to track progress. True 1-click server bulk deletion requires connecting X OAuth 2.0 (<code className="font-mono text-slate-400">DELETE /2/tweets/:id</code>, capped by X at 50 deletes per 15 minutes).
         </div>
       )}
 
       {tweets.length === 0 ? (
         !isAuditing && (
-          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 py-10 px-4 text-center space-y-2">
-            <ShieldCheck className="h-8 w-8 text-emerald-400 mx-auto" />
-            <p className="text-sm font-semibold text-white">No tweets flagged</p>
-            <p className="text-xs text-slate-400">
-              All {totalAudited.toLocaleString()} audited posts passed under this persona.
+          <div className="rounded-[12px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] py-16 px-6 text-center space-y-1.5">
+            <p className="text-[15px] font-medium text-[#ededed]">No flagged posts</p>
+            <p className="text-[13px] text-[#85858b]">
+              Every reviewed tweet passed under this persona
             </p>
           </div>
         )
       ) : (
-        <>
-          {/* Filter & Search Toolbar */}
-          <div className="space-y-3">
-            <div className="flex flex-col sm:flex-row gap-3">
-              <div className="relative flex-1">
-                <Search className="h-4 w-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="Search flagged tweet text, reason, or category..."
-                  className="w-full rounded-lg border border-slate-800 bg-slate-950 pl-9 pr-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortOption)}
-                aria-label="Sort flagged tweets"
-                className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
-              >
-                <option value="confidence_desc">Sort: Highest confidence</option>
-                <option value="newest">Sort: Newest first</option>
-                <option value="oldest">Sort: Oldest first</option>
-              </select>
+        <div className="space-y-4">
+          {/* Filter toolbar */}
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search
+                className="h-4 w-4 text-[#85858b] absolute left-3 top-1/2 -translate-y-1/2"
+                strokeWidth={1.5}
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search"
+                className="w-full h-9 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] pl-9 pr-3 text-[13px] text-[#ededed] placeholder:text-[#85858b] focus:outline-none focus:border-[rgba(237,237,237,0.24)]"
+              />
             </div>
 
-            {categories.length > 1 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs text-slate-500 inline-flex items-center gap-1 mr-1">
-                  <Filter className="h-3 w-3" /> Category:
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveCategory("all");
-                    setPage(1);
-                  }}
-                  className={`rounded-full px-2.5 py-1 text-xs font-medium border transition cursor-pointer ${
-                    activeCategory === "all"
-                      ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-                      : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  All ({tweets.length})
-                </button>
-                {categories.map(([cat, count]) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
-                      setActiveCategory(cat);
-                      setPage(1);
-                    }}
-                    className={`rounded-full px-2.5 py-1 text-xs font-medium border transition cursor-pointer ${
-                      activeCategory === cat
-                        ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-                        : "border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200"
-                    }`}
-                  >
-                    {cat.replaceAll("_", " ")} ({count})
-                  </button>
-                ))}
-              </div>
-            )}
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              aria-label="Sort flagged posts"
+              className="h-9 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-3 text-[13px] text-[#ededed] focus:outline-none focus:border-[rgba(237,237,237,0.24)]"
+            >
+              <option value="confidence_desc">Highest confidence</option>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
           </div>
 
-          {/* Paginated Flagged Tweet Cards */}
-          <div className="space-y-3">
+          {categories.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveCategory("all");
+                  setPage(1);
+                }}
+                className={`h-7 px-3 rounded-[6px] text-xs transition-colors duration-150 cursor-pointer tabular-nums ${
+                  activeCategory === "all"
+                    ? "bg-[#232325] text-[#ededed] font-medium"
+                    : "text-[#85858b] hover:text-[#ededed] hover:bg-[#19191b]"
+                }`}
+              >
+                All ({tweets.length})
+              </button>
+              {categories.map(([cat, count]) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setActiveCategory(cat);
+                    setPage(1);
+                  }}
+                  className={`h-7 px-3 rounded-[6px] text-xs transition-colors duration-150 cursor-pointer tabular-nums ${
+                    activeCategory === cat
+                      ? "bg-[#232325] text-[#ededed] font-medium"
+                      : "text-[#85858b] hover:text-[#ededed] hover:bg-[#19191b]"
+                  }`}
+                >
+                  {formatCategoryLabel(cat)} ({count})
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Spacious editorial review list */}
+          <div className="rounded-[12px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] divide-y divide-[rgba(237,237,237,0.08)]">
             {pagedTweets.length === 0 ? (
-              <p className="text-sm text-slate-400 text-center py-6">
-                No flagged tweets match your current search or filter.
+              <p className="text-[13px] text-[#85858b] text-center py-12">
+                No flagged posts match your filter
               </p>
             ) : (
               pagedTweets.map((tweet) => {
@@ -321,79 +330,78 @@ export function ResultsDashboard({
                 return (
                   <article
                     key={tweet.id}
-                    className={`rounded-xl border p-4 transition space-y-3 ${
-                      isDeleted || isKept
-                        ? "border-slate-800/60 bg-slate-950/40 opacity-65"
-                        : "border-slate-800 bg-slate-950/90 hover:border-slate-700"
+                    className={`p-6 transition-opacity duration-150 space-y-4 ${
+                      isDeleted || isKept ? "opacity-50" : "opacity-100"
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center rounded-md bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-rose-300">
-                          {(tweet.category || "flagged").replaceAll("_", " ")}
+                    {/* Meta row */}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                        <span className="inline-flex items-center gap-1.5 text-[#ededed] font-medium">
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              isDeleted
+                                ? "bg-[#4cc38a]"
+                                : isKept
+                                  ? "bg-[#85858b]"
+                                  : "bg-[#e5484d]"
+                            }`}
+                          />
+                          {formatCategoryLabel(tweet.category)}
                         </span>
-                        <span className="text-xs font-mono text-slate-400">
-                          {confidencePct}% confidence
+                        <span className="font-mono text-[#85858b] tabular-nums">
+                          {confidencePct}%
                         </span>
-                        <span className="text-xs text-slate-500">
-                          • {formatTweetDate(tweet.created_at)}
+                        <span className="font-mono text-[#85858b] tabular-nums">
+                          {formatTweetDate(tweet.created_at)}
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onToggleKeep(tweet.id)}
+                          className={`h-8 px-3 rounded-[8px] text-xs transition-colors duration-150 cursor-pointer ${
+                            isKept
+                              ? "bg-[#232325] text-[#ededed] font-medium"
+                              : "text-[#85858b] hover:text-[#ededed] hover:bg-[#232325]"
+                          }`}
+                        >
+                          {isKept ? "Kept" : "Keep"}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onToggleDeleted(tweet.id)}
+                          className={`h-8 px-3 rounded-[8px] border text-xs inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer ${
+                            isDeleted
+                              ? "border-[#4cc38a]/30 bg-[#4cc38a]/10 text-[#4cc38a] font-medium"
+                              : "border-[rgba(237,237,237,0.08)] bg-[#141415] text-[#a1a1a6] hover:text-[#ededed] hover:border-[rgba(237,237,237,0.18)]"
+                          }`}
+                        >
+                          {isDeleted && <Check className="h-3.5 w-3.5" strokeWidth={1.5} />}
+                          {isDeleted ? "Deleted" : "Mark deleted"}
+                        </button>
+
                         <a
                           href={tweet.tweet_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1 text-xs font-medium text-rose-200 transition"
+                          className="h-8 px-3 rounded-[8px] border border-[rgba(237,237,237,0.12)] bg-[#232325] hover:bg-[#2c2c2f] text-xs font-medium text-[#ededed] inline-flex items-center gap-1.5 transition-colors duration-150"
                         >
                           Open on X
-                          <ExternalLink className="h-3 w-3" />
+                          <ExternalLink className="h-3 w-3 text-[#a1a1a6]" strokeWidth={1.5} />
                         </a>
-
-                        <button
-                          type="button"
-                          onClick={() => toggleDeleted(tweet.id)}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
-                            isDeleted
-                              ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                              : "border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700"
-                          }`}
-                        >
-                          {isDeleted ? (
-                            <>
-                              <Check className="h-3.5 w-3.5" />
-                              Deleted
-                            </>
-                          ) : (
-                            <>
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Mark Deleted
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => toggleKeep(tweet.id)}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
-                            isKept
-                              ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                              : "border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200"
-                          }`}
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          {isKept ? "Keeping" : "Keep"}
-                        </button>
                       </div>
                     </div>
 
-                    <blockquote className="rounded-lg border-l-2 border-slate-700 bg-slate-900/60 px-3.5 py-2.5 text-sm text-slate-100 whitespace-pre-wrap break-words">
+                    {/* Tweet body — calm, generous reading line */}
+                    <p className="text-[15px] leading-[1.6] text-[#ededed] max-w-[68ch] whitespace-pre-wrap break-words">
                       {tweet.text}
-                    </blockquote>
+                    </p>
 
-                    <p className="text-xs text-slate-400 leading-relaxed">
-                      <span className="font-semibold text-slate-200">Audit Rationale: </span>
+                    {/* Rationale */}
+                    <p className="text-[13px] leading-[1.5] text-[#a1a1a6] max-w-[68ch]">
                       {tweet.reason}
                     </p>
                   </article>
@@ -402,18 +410,17 @@ export function ResultsDashboard({
             )}
           </div>
 
-          {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs text-slate-400">
+            <div className="flex items-center justify-between pt-2 text-xs text-[#85858b] tabular-nums">
               <span>
-                Page {safePage} of {totalPages} ({filteredTweets.length.toLocaleString()} matches)
+                Page {safePage} of {totalPages}
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={safePage <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 text-slate-200 disabled:opacity-40 cursor-pointer"
+                  className="h-8 px-3 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] text-[#ededed] disabled:opacity-40 cursor-pointer"
                 >
                   Previous
                 </button>
@@ -421,15 +428,15 @@ export function ResultsDashboard({
                   type="button"
                   disabled={safePage >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 text-slate-200 disabled:opacity-40 cursor-pointer"
+                  className="h-8 px-3 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] text-[#ededed] disabled:opacity-40 cursor-pointer"
                 >
                   Next
                 </button>
               </div>
             </div>
           )}
-        </>
+        </div>
       )}
-    </section>
+    </div>
   );
 }

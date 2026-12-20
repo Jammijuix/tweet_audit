@@ -2,16 +2,11 @@
 
 import {
   Briefcase,
-  Sparkles,
-  Flame,
-  ShieldAlert,
+  UserRoundMinus,
+  MessageSquareText,
+  Shield,
   Scale,
-  Check,
-  AtSign,
-  CalendarRange,
-  SlidersHorizontal,
-  ArrowRight,
-  History,
+  RotateCcw,
 } from "lucide-react";
 import { addYearsIso, clampEndDateToMaxWindow } from "@/lib/archivePreview";
 import {
@@ -45,9 +40,9 @@ interface AuditConfigPanelProps {
 
 const PERSONA_ICONS: Record<PersonaId, typeof Briefcase> = {
   corporate: Briefcase,
-  anti_cringe: Sparkles,
-  naija_street: Flame,
-  sfw: ShieldAlert,
+  anti_cringe: UserRoundMinus,
+  naija_street: MessageSquareText,
+  sfw: Shield,
   clumsy_takes: Scale,
 };
 
@@ -126,154 +121,11 @@ export function AuditConfigPanel({
   };
 
   return (
-    <section className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-6 shadow-xl space-y-6">
-      {/* 5-Year Max Date Window */}
-      <div className="space-y-3 pb-5 border-b border-slate-800/80">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
-              Step 2
-            </span>
-            <h2 className="text-base font-semibold text-white flex items-center gap-2">
-              <CalendarRange className="h-4 w-4 text-emerald-400" />
-              Select Date Range
-            </h2>
-          </div>
-          <span className="text-xs text-slate-400">
-            Scan all years at once or pick any custom / 5-year window
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-slate-300">From Date</span>
-            <input
-              type="date"
-              value={startDate}
-              min={earliestDate ?? undefined}
-              max={latestDate ?? undefined}
-              disabled={!earliestDate || disabled}
-              onChange={(e) => handleStartChange(e.target.value)}
-              className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50 focus:outline-none focus:border-emerald-500"
-            />
-          </label>
-
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-slate-300">To Date</span>
-            <input
-              type="date"
-              value={endDate}
-              min={startDate || earliestDate || undefined}
-              max={latestDate ?? undefined}
-              disabled={!earliestDate || disabled}
-              onChange={(e) => handleEndChange(e.target.value)}
-              className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50 focus:outline-none focus:border-emerald-500"
-            />
-          </label>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={!earliestDate || !latestDate || disabled}
-              onClick={applyAllYears}
-              className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-40 px-2.5 py-1 text-xs font-semibold text-emerald-300 transition cursor-pointer"
-            >
-              All Years
-            </button>
-            <button
-              type="button"
-              disabled={!earliestDate || disabled}
-              onClick={applyFirstFiveYears}
-              className="rounded-lg border border-slate-800 bg-slate-950 hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-40 px-2.5 py-1 text-xs font-medium text-slate-300 transition cursor-pointer"
-            >
-              First 5 Years
-            </button>
-            <button
-              type="button"
-              disabled={!earliestDate || !latestDate || endDate >= latestDate || disabled}
-              onClick={shiftNextFiveYears}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-40 px-2.5 py-1 text-xs font-medium text-slate-300 transition cursor-pointer"
-            >
-              Next 5 Years <ArrowRight className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              disabled={!latestDate || disabled}
-              onClick={applyLastFiveYears}
-              className="rounded-lg border border-slate-800 bg-slate-950 hover:border-emerald-500/50 hover:text-emerald-300 disabled:opacity-40 px-2.5 py-1 text-xs font-medium text-slate-300 transition cursor-pointer"
-            >
-              Latest 5 Years
-            </button>
-          </div>
-
-          <div className="text-xs font-medium text-slate-300">
-            {earliestDate ? (
-              <span>
-                <span className="text-emerald-300 font-bold">{remainingCount.toLocaleString()}</span>{" "}
-                remaining ({rangeCount.toLocaleString()} in range)
-              </span>
-            ) : (
-              <span className="text-slate-500">Load an archive to unlock date range</span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={skipAlreadyAudited}
-                disabled={disabled}
-                onChange={(e) => onToggleSkipAlreadyAudited(e.target.checked)}
-                className="rounded border-slate-700 bg-slate-950 text-emerald-500 focus:ring-emerald-500"
-              />
-              Skip already-audited tweets ({savedAuditedCount.toLocaleString()} saved locally)
-            </label>
-
-            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={skipLinkOnly}
-                disabled={disabled}
-                onChange={(e) => onToggleSkipLinkOnly(e.target.checked)}
-                className="rounded border-slate-700 bg-slate-950 text-emerald-500 focus:ring-emerald-500"
-              />
-              Skip bare <code className="text-slate-400">https://t.co/...</code> links
-            </label>
-          </div>
-
-          {savedAuditedCount > 0 && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={onResetSavedHistory}
-              className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-rose-300 disabled:opacity-40 transition cursor-pointer shrink-0"
-            >
-              <History className="h-3.5 w-3.5" />
-              Reset saved history
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Persona Selector */}
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
-              Step 3
-            </span>
-            <h2 className="text-base font-semibold text-white">Choose Audit Persona &amp; Output</h2>
-          </div>
-          <span className="text-xs text-slate-400">
-            Returns only flagged tweets matching this persona
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+    <div className="space-y-6">
+      {/* Persona list (clean nav-style rows) */}
+      <div className="space-y-2">
+        <h2 className="text-[13px] font-medium text-[#ededed]">Persona</h2>
+        <div className="space-y-1">
           {PERSONAS.map((persona) => {
             const Icon = PERSONA_ICONS[persona.id];
             const isSelected = selectedPersona === persona.id;
@@ -283,64 +135,114 @@ export function AuditConfigPanel({
                 type="button"
                 disabled={disabled}
                 onClick={() => onSelectPersona(persona.id)}
-                className={`relative text-left rounded-xl border p-4 transition cursor-pointer disabled:opacity-60 ${
+                className={`w-full h-9 px-3 rounded-[8px] flex items-center gap-2.5 text-left text-[13px] transition-colors duration-150 cursor-pointer disabled:opacity-50 ${
                   isSelected
-                    ? "border-emerald-500/80 bg-emerald-500/10 shadow-[0_0_0_1px_rgba(16,185,129,0.25)]"
-                    : "border-slate-800 bg-slate-950/50 hover:border-slate-700 hover:bg-slate-950"
+                    ? "bg-[#232325] text-[#ededed] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                    : "text-[#a1a1a6] hover:bg-[#19191b] hover:text-[#ededed] font-normal"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <div
-                    className={`h-8 w-8 rounded-lg flex items-center justify-center border ${
-                      isSelected
-                        ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
-                        : "bg-slate-900 border-slate-800 text-slate-400"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  {isSelected && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
-                      <Check className="h-3 w-3" /> Active
-                    </span>
-                  )}
-                </div>
-                <div className="font-semibold text-sm text-white">{persona.label}</div>
-                <p className="text-xs text-slate-400 mt-1 leading-relaxed">{persona.tagline}</p>
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${isSelected ? "text-[#ededed]" : "text-[#85858b]"}`}
+                  strokeWidth={1.5}
+                />
+                <span className="truncate">{persona.label}</span>
               </button>
             );
           })}
         </div>
+        <p className="text-xs text-[#85858b] leading-relaxed px-1 pt-1">
+          {activePersona.tagline}
+        </p>
+      </div>
 
-        <div className="rounded-xl border border-slate-800/80 bg-slate-950/70 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div>
-            <span className="font-semibold text-rose-300">Flags: </span>
-            <span className="text-slate-300">{activePersona.flagsHint}</span>
-          </div>
-          <div>
-            <span className="font-semibold text-emerald-300">Preserves: </span>
-            <span className="text-slate-300">{activePersona.keepsHint}</span>
-          </div>
+      {/* Date range */}
+      <div className="space-y-3 pt-5 border-t border-[rgba(237,237,237,0.08)]">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[13px] font-medium text-[#ededed]">Date range</h2>
+          {earliestDate && (
+            <span className="text-xs font-mono text-[#85858b] tabular-nums">
+              {remainingCount.toLocaleString()} left
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block space-y-1">
+            <span className="text-xs text-[#85858b]">From</span>
+            <input
+              type="date"
+              value={startDate}
+              min={earliestDate ?? undefined}
+              max={latestDate ?? undefined}
+              disabled={!earliestDate || disabled}
+              onChange={(e) => handleStartChange(e.target.value)}
+              className="w-full h-9 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-2.5 text-xs font-mono text-[#ededed] tabular-nums disabled:opacity-40 focus:outline-none focus:border-[rgba(237,237,237,0.24)]"
+            />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-xs text-[#85858b]">To</span>
+            <input
+              type="date"
+              value={endDate}
+              min={startDate || earliestDate || undefined}
+              max={latestDate ?? undefined}
+              disabled={!earliestDate || disabled}
+              onChange={(e) => handleEndChange(e.target.value)}
+              className="w-full h-9 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-2.5 text-xs font-mono text-[#ededed] tabular-nums disabled:opacity-40 focus:outline-none focus:border-[rgba(237,237,237,0.24)]"
+            />
+          </label>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            disabled={!earliestDate || !latestDate || disabled}
+            onClick={applyAllYears}
+            className="h-7 px-2.5 rounded-[6px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] hover:bg-[#232325] disabled:opacity-40 text-xs text-[#ededed] transition-colors duration-150 cursor-pointer"
+          >
+            All years
+          </button>
+          <button
+            type="button"
+            disabled={!earliestDate || disabled}
+            onClick={applyFirstFiveYears}
+            className="h-7 px-2.5 rounded-[6px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] hover:bg-[#232325] disabled:opacity-40 text-xs text-[#a1a1a6] hover:text-[#ededed] transition-colors duration-150 cursor-pointer"
+          >
+            First 5 yrs
+          </button>
+          <button
+            type="button"
+            disabled={!earliestDate || !latestDate || endDate >= latestDate || disabled}
+            onClick={shiftNextFiveYears}
+            className="h-7 px-2.5 rounded-[6px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] hover:bg-[#232325] disabled:opacity-40 text-xs text-[#a1a1a6] hover:text-[#ededed] transition-colors duration-150 cursor-pointer"
+          >
+            Next 5 yrs
+          </button>
+          <button
+            type="button"
+            disabled={!latestDate || disabled}
+            onClick={applyLastFiveYears}
+            className="h-7 px-2.5 rounded-[6px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] hover:bg-[#232325] disabled:opacity-40 text-xs text-[#a1a1a6] hover:text-[#ededed] transition-colors duration-150 cursor-pointer"
+          >
+            Latest 5 yrs
+          </button>
         </div>
       </div>
 
-      {/* Batch & Handle controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* Scope & options */}
+      <div className="space-y-4 pt-5 border-t border-[rgba(237,237,237,0.08)]">
         <label className="block space-y-1.5">
-          <span className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-            <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" />
-            Tweets to Audit
-          </span>
+          <span className="text-[13px] font-medium text-[#ededed]">Tweets to audit</span>
           <select
             value={sampleLimit}
             disabled={disabled}
             onChange={(e) => onChangeLimit(Number(e.target.value))}
-            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 disabled:opacity-50 focus:outline-none focus:border-emerald-500"
+            className="w-full h-9 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-3 text-[13px] text-[#ededed] disabled:opacity-40 focus:outline-none focus:border-[rgba(237,237,237,0.24)]"
           >
             {LIMIT_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.value === 0 && earliestDate
-                  ? `All your tweets (${remainingCount.toLocaleString()} remaining)`
+                  ? `All your tweets (${rangeCount.toLocaleString()} in range)`
                   : opt.label}
               </option>
             ))}
@@ -348,20 +250,55 @@ export function AuditConfigPanel({
         </label>
 
         <label className="block space-y-1.5">
-          <span className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-            <AtSign className="h-3.5 w-3.5 text-slate-400" />
-            Your X Handle
-          </span>
+          <span className="text-[13px] font-medium text-[#ededed]">X handle</span>
           <input
             type="text"
             value={username}
             disabled={disabled}
             onChange={(e) => onChangeUsername(e.target.value)}
-            placeholder="e.g. yourhandle"
-            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 disabled:opacity-50 focus:outline-none focus:border-emerald-500"
+            placeholder="username"
+            className="w-full h-9 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-3 text-[13px] text-[#ededed] placeholder:text-[#85858b] disabled:opacity-40 focus:outline-none focus:border-[rgba(237,237,237,0.24)]"
           />
         </label>
+
+        <div className="space-y-2.5 pt-1">
+          <label className="flex items-center gap-2.5 text-xs text-[#a1a1a6] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={skipAlreadyAudited}
+              disabled={disabled}
+              onChange={(e) => onToggleSkipAlreadyAudited(e.target.checked)}
+              className="h-3.5 w-3.5 rounded-[4px] border-[rgba(237,237,237,0.2)] bg-[#19191b] accent-[#ededed]"
+            />
+            <span>
+              Skip audited ({savedAuditedCount.toLocaleString()} saved)
+            </span>
+          </label>
+
+          <label className="flex items-center gap-2.5 text-xs text-[#a1a1a6] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={skipLinkOnly}
+              disabled={disabled}
+              onChange={(e) => onToggleSkipLinkOnly(e.target.checked)}
+              className="h-3.5 w-3.5 rounded-[4px] border-[rgba(237,237,237,0.2)] bg-[#19191b] accent-[#ededed]"
+            />
+            <span>Skip link-only posts</span>
+          </label>
+
+          {savedAuditedCount > 0 && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onResetSavedHistory}
+              className="inline-flex items-center gap-1.5 text-xs text-[#85858b] hover:text-[#ededed] disabled:opacity-40 transition-colors duration-150 cursor-pointer pt-1"
+            >
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Reset saved history
+            </button>
+          )}
+        </div>
       </div>
-    </section>
+    </div>
   );
 }

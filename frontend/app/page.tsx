@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Play, Pause, Square, Terminal, AlertTriangle } from "lucide-react";
+import { Loader2, Play, Pause, Square, AlertCircle } from "lucide-react";
 import { HeaderBar } from "@/components/HeaderBar";
 import { UploadDropzone } from "@/components/UploadDropzone";
 import { AuditConfigPanel } from "@/components/AuditConfigPanel";
@@ -39,13 +39,11 @@ function sleep(ms: number): Promise<void> {
 export default function AuditPage() {
   const [backendStatus, setBackendStatus] = useState<BackendStatus>("checking");
 
-  // Ephemeral session archive state (tweet text stays in tab memory only)
   const [archiveSummary, setArchiveSummary] = useState<ArchiveSummary | null>(null);
   const [originalTweets, setOriginalTweets] = useState<ParsedTweet[]>([]);
   const [extractingStatus, setExtractingStatus] = useState<string>("");
   const [fileError, setFileError] = useState<string>("");
 
-  // Date range, persona & speed configuration
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [skipLinkOnly, setSkipLinkOnly] = useState<boolean>(true);
@@ -54,12 +52,10 @@ export default function AuditPage() {
   const [sampleLimit, setSampleLimit] = useState<number>(0);
   const [username, setUsername] = useState<string>("");
 
-  // Saved local browser history (mirrors CLI state.py without any server DB)
   const [auditedIds, setAuditedIds] = useState<Set<string>>(() => new Set());
   const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set());
   const [keptIds, setKeptIds] = useState<Set<string>>(() => new Set());
 
-  // Batched audit execution state
   const [isAuditing, setIsAuditing] = useState<boolean>(false);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string>("");
@@ -75,7 +71,6 @@ export default function AuditPage() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const startedAtRef = useRef<number>(0);
 
-  // Refs for latest saved state inside async worker loops
   const auditedIdsRef = useRef<Set<string>>(new Set());
   const flaggedTweetsRef = useRef<FlaggedTweet[]>([]);
   const deletedIdsRef = useRef<Set<string>>(new Set());
@@ -117,7 +112,6 @@ export default function AuditPage() {
     []
   );
 
-  // Restore saved local history whenever persona changes (matches state.py resume)
   useEffect(() => {
     let ignore = false;
     async function restore() {
@@ -196,14 +190,12 @@ export default function AuditPage() {
       const loaded = await loadArchiveFromFiles(files, (msg) => setExtractingStatus(msg));
       setArchiveSummary(loaded.summary);
       setOriginalTweets(loaded.originalTweets);
-
-      // Default to ALL years so users can scan from account inception to today right away
       setStartDate(loaded.summary.earliestDateIso ?? "");
       setEndDate(loaded.summary.latestDateIso ?? "");
     } catch (err: unknown) {
       setArchiveSummary(null);
       setOriginalTweets([]);
-      setFileError(err instanceof Error ? err.message : "Could not read selected archive.");
+      setFileError(err instanceof Error ? err.message : "Could not read selected archive");
     } finally {
       setExtractingStatus("");
     }
@@ -309,7 +301,6 @@ export default function AuditPage() {
 
       const data = (await response.json()) as BatchAuditResponse;
 
-      // Record audited IDs & flagged tweets locally (mirrors CLI state.py)
       const nextAuditedSet = new Set(
         mergeAuditedIds(
           Array.from(auditedIdsRef.current),
@@ -343,7 +334,7 @@ export default function AuditPage() {
       const etaMin = ratePerMin > 0 ? Math.ceil(remaining / ratePerMin) : 0;
       setStatusNote(
         ratePerMin > 0
-          ? `~${ratePerMin.toLocaleString()} tweets/min${remaining > 0 ? ` • ~${etaMin} min left` : ""}`
+          ? `${ratePerMin.toLocaleString()}/min${remaining > 0 ? `, ~${etaMin}m left` : ""}`
           : ""
       );
       setBackendStatus("online");
@@ -371,7 +362,6 @@ export default function AuditPage() {
             return;
           }
           encounteredError = reason instanceof Error ? reason : new Error(String(reason));
-          // Rewind pointer to the start of the failed wave so Resume retries cleanly
           const completedCountInWave = results.reduce(
             (acc, r, idx) => (r.status === "fulfilled" ? acc + wave[idx].length : acc),
             0
@@ -383,10 +373,7 @@ export default function AuditPage() {
           break;
         }
 
-        if (
-          nextIndexRef.current < queue.length &&
-          !pauseRequestedRef.current
-        ) {
+        if (nextIndexRef.current < queue.length && !pauseRequestedRef.current) {
           await sleep(WAVE_COOLDOWN_MS);
         }
       }
@@ -405,8 +392,8 @@ export default function AuditPage() {
     if (remainingTweetsToAudit.length === 0) {
       setFileError(
         filteredTweetsInRange.length > 0
-          ? "All tweets in this range have already been audited! Uncheck 'Skip already-audited' or reset history to re-scan."
-          : "No original tweets found inside the selected date range."
+          ? "Every tweet in this range is already audited"
+          : "No original tweets found in this date range"
       );
       return;
     }
@@ -446,7 +433,7 @@ export default function AuditPage() {
       : remainingTweetsToAudit.length;
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-[#141415]">
       <HeaderBar
         backendStatus={backendStatus}
         hasSessionData={Boolean(archiveSummary)}
@@ -454,139 +441,159 @@ export default function AuditPage() {
         onClearSession={handleClearSession}
       />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
-        {backendStatus === "offline" && (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 flex items-start sm:items-center gap-2">
-            <Terminal className="h-4 w-4 text-amber-300 shrink-0 mt-0.5 sm:mt-0" />
-            <span>
-              FastAPI backend is not reachable at <code className="font-mono">{API_BASE_URL}</code>.
-              Start it with{" "}
-              <code className="font-mono bg-slate-950/80 px-1.5 py-0.5 rounded">
-                uvicorn scr.main:app --reload --port 8000
-              </code>
-            </span>
-          </div>
-        )}
+      <div className="flex-1 max-w-[1440px] w-full mx-auto px-6 py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)] gap-8 items-start">
+          {/* Left control rail */}
+          <aside className="space-y-6 lg:sticky lg:top-20">
+            <UploadDropzone
+              summary={archiveSummary}
+              extractingStatus={extractingStatus}
+              error={fileError}
+              disabled={isAuditing}
+              onSelectFiles={handleSelectFiles}
+              onClearFile={handleClearSession}
+            />
 
-        <UploadDropzone
-          summary={archiveSummary}
-          extractingStatus={extractingStatus}
-          error={fileError}
-          disabled={isAuditing}
-          onSelectFiles={handleSelectFiles}
-          onClearFile={handleClearSession}
-        />
+            <AuditConfigPanel
+              selectedPersona={selectedPersona}
+              onSelectPersona={setSelectedPersona}
+              startDate={startDate}
+              endDate={endDate}
+              earliestDate={archiveSummary?.earliestDateIso ?? null}
+              latestDate={archiveSummary?.latestDateIso ?? null}
+              onChangeDateRange={(s, e) => {
+                setStartDate(s);
+                setEndDate(e);
+              }}
+              rangeCount={filteredTweetsInRange.length}
+              remainingCount={remainingTweetsToAudit.length}
+              savedAuditedCount={auditedIds.size}
+              skipAlreadyAudited={skipAlreadyAudited}
+              onToggleSkipAlreadyAudited={setSkipAlreadyAudited}
+              onResetSavedHistory={handleResetSavedHistory}
+              skipLinkOnly={skipLinkOnly}
+              onToggleSkipLinkOnly={setSkipLinkOnly}
+              sampleLimit={sampleLimit}
+              onChangeLimit={setSampleLimit}
+              username={username}
+              onChangeUsername={setUsername}
+              disabled={isAuditing}
+            />
 
-        <AuditConfigPanel
-          selectedPersona={selectedPersona}
-          onSelectPersona={setSelectedPersona}
-          startDate={startDate}
-          endDate={endDate}
-          earliestDate={archiveSummary?.earliestDateIso ?? null}
-          latestDate={archiveSummary?.latestDateIso ?? null}
-          onChangeDateRange={(s, e) => {
-            setStartDate(s);
-            setEndDate(e);
-          }}
-          rangeCount={filteredTweetsInRange.length}
-          remainingCount={remainingTweetsToAudit.length}
-          savedAuditedCount={auditedIds.size}
-          skipAlreadyAudited={skipAlreadyAudited}
-          onToggleSkipAlreadyAudited={setSkipAlreadyAudited}
-          onResetSavedHistory={handleResetSavedHistory}
-          skipLinkOnly={skipLinkOnly}
-          onToggleSkipLinkOnly={setSkipLinkOnly}
-          sampleLimit={sampleLimit}
-          onChangeLimit={setSampleLimit}
-          username={username}
-          onChangeUsername={setUsername}
-          disabled={isAuditing}
-        />
-
-        <div className="space-y-3">
-          {isAuditing ? (
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={handlePause}
-                className="flex-1 py-3.5 px-6 rounded-xl font-semibold bg-amber-600 hover:bg-amber-500 transition text-white flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Pause className="h-4 w-4" />
-                Pause ({auditedCount.toLocaleString()} / {targetCount.toLocaleString()})
-              </button>
-              <button
-                type="button"
-                onClick={handleStop}
-                className="py-3.5 px-5 rounded-xl font-semibold border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Square className="h-4 w-4 fill-current" />
-                Stop
-              </button>
-            </div>
-          ) : isPaused ? (
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={handleResume}
-                className="flex-1 py-3.5 px-6 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-500 transition text-white flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                Resume Audit ({(targetCount - auditedCount).toLocaleString()} remaining)
-              </button>
-              <button
-                type="button"
-                onClick={handleStartAudit}
-                className="py-3.5 px-5 rounded-xl font-semibold border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 cursor-pointer"
-              >
-                Restart
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleStartAudit}
-              disabled={!archiveSummary || plannedCount === 0}
-              className="w-full py-3.5 px-6 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 disabled:cursor-not-allowed transition text-white shadow-lg shadow-emerald-950/40 flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {extractingStatus ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Preparing Archive...
-                </>
+            <div className="space-y-2 pt-2">
+              {isAuditing ? (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handlePause}
+                    className="flex-1 h-10 px-4 rounded-[8px] bg-[#232325] hover:bg-[#2c2c2f] border border-[rgba(237,237,237,0.12)] text-[13px] font-medium text-[#ededed] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
+                  >
+                    <Pause className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    Pause
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleStop}
+                    aria-label="Stop audit"
+                    className="h-10 w-10 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] hover:bg-[#232325] text-[#a1a1a6] hover:text-[#ededed] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                  >
+                    <Square className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                  </button>
+                </div>
+              ) : isPaused ? (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleResume}
+                    className="flex-1 h-10 px-4 rounded-[8px] bg-[#ededed] hover:bg-white text-[13px] font-medium text-[#141415] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                    Resume ({(targetCount - auditedCount).toLocaleString()})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleStartAudit}
+                    className="h-10 px-3 rounded-[8px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] hover:bg-[#232325] text-xs text-[#a1a1a6] hover:text-[#ededed] transition-colors duration-150 cursor-pointer"
+                  >
+                    Restart
+                  </button>
+                </div>
               ) : (
-                <>
-                  <Play className="h-4 w-4 fill-current" />
-                  Start Batched Audit ({plannedCount.toLocaleString()}{" "}
-                  {plannedCount === 1 ? "Tweet" : "Tweets"})
-                </>
+                <button
+                  type="button"
+                  onClick={handleStartAudit}
+                  disabled={!archiveSummary || plannedCount === 0}
+                  className="w-full h-10 px-4 rounded-[8px] bg-[#ededed] hover:bg-white disabled:opacity-35 disabled:cursor-not-allowed text-[13px] font-medium text-[#141415] inline-flex items-center justify-center gap-2 transition-colors duration-150 cursor-pointer tabular-nums"
+                >
+                  {extractingStatus ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+                      Reading archive
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                      {archiveSummary
+                        ? `Start audit (${plannedCount.toLocaleString()})`
+                        : "Start audit"}
+                    </>
+                  )}
+                </button>
               )}
-            </button>
-          )}
 
-          {apiError && (
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200 flex items-start gap-2">
-              <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
-              <span>{apiError}</span>
+              {backendStatus === "offline" && (
+                <p className="text-xs text-[#a1a1a6] leading-relaxed pt-1">
+                  Start the backend with{" "}
+                  <code className="font-mono text-[#ededed]">
+                    uvicorn scr.main:app --port 8000
+                  </code>
+                </p>
+              )}
             </div>
-          )}
-        </div>
+          </aside>
 
-        {hasRun && (
-          <ResultsDashboard
-            totalAudited={auditedCount}
-            totalTarget={targetCount}
-            isAuditing={isAuditing}
-            isPaused={isPaused}
-            selectedPersona={selectedPersona}
-            tweets={flaggedTweets}
-            deletedIds={deletedIds}
-            keptIds={keptIds}
-            onToggleDeleted={handleToggleDeleted}
-            onToggleKeep={handleToggleKeep}
-            statusNote={statusNote}
-          />
-        )}
-      </main>
+          {/* Right reading & review workspace */}
+          <main className="min-w-0 space-y-6">
+            {apiError && (
+              <div className="rounded-[12px] border border-[#e5484d]/25 bg-[#e5484d]/10 px-4 py-3 text-[13px] text-[#ededed] flex items-start gap-2.5">
+                <AlertCircle className="h-4 w-4 text-[#e5484d] shrink-0 mt-0.5" strokeWidth={1.5} />
+                <span className="break-words min-w-0">{apiError}</span>
+              </div>
+            )}
+
+            {hasRun ? (
+              <ResultsDashboard
+                totalAudited={auditedCount}
+                totalTarget={targetCount}
+                isAuditing={isAuditing}
+                isPaused={isPaused}
+                selectedPersona={selectedPersona}
+                tweets={flaggedTweets}
+                deletedIds={deletedIds}
+                keptIds={keptIds}
+                onToggleDeleted={handleToggleDeleted}
+                onToggleKeep={handleToggleKeep}
+                statusNote={statusNote}
+              />
+            ) : (
+              <div className="rounded-[16px] border border-[rgba(237,237,237,0.08)] bg-[#19191b] px-8 py-20 text-center space-y-3">
+                <h1 className="text-[28px] leading-[1.15] font-medium tracking-[-0.02em] text-[#ededed]">
+                  Review old posts without uploading your archive
+                </h1>
+                <p className="text-[14px] leading-[1.6] text-[#a1a1a6] max-w-[46ch] mx-auto">
+                  Drop your X data zip in the left panel. Photos and videos stay on your computer,
+                  and only flagged posts appear here for quick review and deletion
+                </p>
+                <div className="pt-4 flex flex-wrap justify-center gap-x-8 gap-y-2 text-xs text-[#85858b]">
+                  <span>1. Request archive in X settings</span>
+                  <span>2. Drop the .zip file directly</span>
+                  <span>3. Open flagged links to delete</span>
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
+      </div>
     </div>
   );
 }

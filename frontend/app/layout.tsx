@@ -5,17 +5,19 @@ import "./globals.css";
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
 });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  weight: ["400", "500"],
 });
 
 export const metadata: Metadata = {
-  title: "TweetAudit — AI Twitter/X Archive Sanitizer",
+  title: "TweetAudit",
   description:
-    "Audit, filter, and sanitize historical Twitter/X posts using Gemini structured outputs and customizable personal-brand personas.",
+    "Review and clean up historical X posts directly from your archive with zero server storage.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -25,7 +27,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
     >
       <body
-        className="min-h-full flex flex-col bg-[#070a0f] text-slate-100 font-sans selection:bg-emerald-500/30 selection:text-emerald-200"
+        className="min-h-full flex flex-col bg-[#141415] text-[#ededed] font-sans selection:bg-[#ededed]/20 selection:text-[#ededed]"
         suppressHydrationWarning
       >
         {children}
