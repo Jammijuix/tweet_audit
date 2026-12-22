@@ -374,15 +374,52 @@ def evaluate_tweet_batch(
     selected = AUDIT_PERSONAS[persona]
     resolved_model = resolve_model(prov, model)
     resolved_key = resolve_api_key(prov, api_key)
-    payload = [{"id": str(t.id), "text": t.full_text} for t in tweets]
-    prompt = f"Evaluate each tweet in this JSON array:\n{json.dumps(payload, ensure_ascii=False)}"
+    compact_lines = [
+        f"{t.id} | {t.full_text.replace(chr(10), ' ').strip()}" for t in tweets
+    ]
+    prompt = "Tweets (format: id | text):\n" + "\n".join(compact_lines)
 
     def _map_response(raw_json: str) -> dict[str, AuditResult]:
+        cleaned_text = raw_json
+        try:
+            raw_obj = json.loads(cleaned_text)
+        except json.JSONDecodeError:
+            cleaned_text = _repair_json_text(raw_json)
+            try:
+                raw_obj = json.loads(cleaned_text)
+            except json.JSONDecodeError:
+                raw_obj = None
+
+        # Fast flagged-only shape: {"flagged": [{id, confidence, category, reason}]}
+        if isinstance(raw_obj, dict) and "flagged" in raw_obj and isinstance(raw_obj["flagged"], list):
+            mapped: dict[str, AuditResult] = {}
+            for entry in raw_obj["flagged"]:
+                if not isinstance(entry, dict) or entry.get("id") is None:
+                    continue
+                tid = str(entry["id"])
+                mapped[tid] = AuditResult(
+                    flagged=True,
+                    confidence=float(entry.get("confidence", 0.9)),
+                    category=entry.get("category"),
+                    reason=str(entry.get("reason", "")),
+                )
+            for t in tweets:
+                tid = str(t.id)
+                if tid not in mapped:
+                    mapped[tid] = AuditResult(
+                        flagged=False,
+                        confidence=1.0,
+                        category=None,
+                        reason="",
+                    )
+            return mapped
+
+        # Backward-compatible full shape: {"items": [...]}
         try:
             parsed = BatchAuditResponse.model_validate_json(raw_json)
         except ValidationError:
             parsed = BatchAuditResponse.model_validate_json(_repair_json_text(raw_json))
-        mapped: dict[str, AuditResult] = {
+        mapped = {
             str(item.id): AuditResult(
                 flagged=item.flagged,
                 confidence=item.confidence,
@@ -405,11 +442,11 @@ def evaluate_tweet_batch(
     if prov != "gemini":
         system_instruction = (
             f"{selected['system_instruction']}\n\n"
-            "You will receive a JSON array of tweets, each with an `id` and `text`. "
-            "Evaluate EVERY tweet independently and respond ONLY with a valid JSON object matching this exact shape "
-            "(where `items` is a JSON array, NOT a string):\n"
-            '{"items": [{"id": "<exact id>", "flagged": true, "confidence": 0.9, '
-            '"category": "<short category or null>", "reason": "<concise reason>"}]}'
+            "Evaluate EVERY tweet independently. To stay fast, return ONLY the FLAGGED tweets "
+            "(omit clean tweets). Respond with valid JSON in this exact shape:\n"
+            '{"flagged": [{"id": "<exact id>", "confidence": 0.9, '
+            '"category": "<short_category>", "reason": "<brief reason>"}]}\n'
+            'If NO tweets should be flagged, return {"flagged": []}.'
         )
         last_validation_err: ValidationError | None = None
         for parse_attempt in range(2):

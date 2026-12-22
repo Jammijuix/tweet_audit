@@ -311,6 +311,39 @@ def test_evaluate_tweet_batch_repairs_trailing_commas_and_unquoted_keys(mocker):
     assert results["77"].reason == "Tone is unclear"
 
 
+def test_evaluate_tweet_batch_accepts_flagged_only_output(mocker):
+    """Verifies compact flagged-only response marks listed IDs flagged and omitted IDs clean."""
+    mock_post = mocker.patch("scr.evaluator.requests.post")
+    mock_post.return_value = SimpleNamespace(
+        ok=True,
+        status_code=200,
+        text="ok",
+        json=lambda: {
+            "choices": [
+                {
+                    "message": {
+                        "content": '{"flagged": [{"id": "2", "confidence": 0.94, "category": "toxic_argument", "reason": "Insult"}]}'
+                    }
+                }
+            ]
+        },
+    )
+
+    tweets = [
+        BatchTweetInput(id="1", full_text="Good morning everyone"),
+        BatchTweetInput(id="2", full_text="You are an idiot"),
+        BatchTweetInput(id="3", full_text="Shipping a new update today"),
+    ]
+    results = evaluator.evaluate_tweet_batch(
+        tweets, persona="corporate", provider="groq", api_key="gsk_test"
+    )
+    assert results["1"].flagged is False
+    assert results["2"].flagged is True
+    assert results["2"].confidence == 0.94
+    assert results["2"].category == "toxic_argument"
+    assert results["3"].flagged is False
+
+
 def test_api_audit_rejects_invalid_persona():
     """Verifies /api/audit returns HTTP 400 for invalid persona."""
     upload = UploadFile(filename="tweets.json", file=io.BytesIO(b"[]"))
