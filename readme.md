@@ -144,12 +144,84 @@ The free plan sleeps when nobody is visiting, so the first visit after a break i
 
 **Built with** FastAPI, SQLAlchemy and Pydantic on the backend, and Next.js, React and Tailwind CSS on the website.
 
+### Project files
+
 ```text
-scr/         Backend: judging rules, AI providers, accounts, history
-frontend/    Website
-evals/       Labelled tweets that measure how fairly a model judges
-tests/       Backend tests
+tweet_audit/
+├── scr/                          Backend (FastAPI)
+│   ├── main.py                   Web addresses for scans, and serves the website when hosted
+│   ├── evaluator.py              Sends tweets to the AI in batches and reads its answers
+│   ├── persona.py                Judging rules for each option
+│   ├── custom.py                 Turns a person's own words into scan rules
+│   ├── voice.py                  Turns voice notes into text
+│   ├── tweet_text.py             Shortens tweets before sending, to save money
+│   ├── throttle.py               Keeps scans under the AI provider's speed limits
+│   ├── pricing.py                AI prices, for the admin page
+│   ├── accounts.py               Sign up, log in, profile and password reset
+│   ├── activity.py               Scan history, allowances and admin totals
+│   ├── db.py                     Database tables
+│   ├── mailer.py                 Sends password reset emails
+│   ├── make_admin.py             Gives an account access to the admin page
+│   ├── config.py                 Reads the settings in .env
+│   ├── models.py                 Shapes of the data passed around
+│   ├── parser.py                 Reads tweets from an archive file
+│   ├── runner.py                 Small scan from the terminal, without the website
+│   └── state.py                  Remembers progress for terminal scans
+│
+├── frontend/                     Website (Next.js)
+│   ├── app/
+│   │   ├── page.tsx              Main page
+│   │   ├── layout.tsx            Page frame and fonts
+│   │   └── globals.css           Colours and animations
+│   ├── components/
+│   │   ├── AuthScreen.tsx        Sign up, log in and forgot password
+│   │   ├── HeaderBar.tsx         Top bar
+│   │   ├── Logo.tsx              Logo
+│   │   ├── AuditWorkspace.tsx    Runs a scan from start to finish
+│   │   ├── UploadDropzone.tsx    Archive upload
+│   │   ├── ArchiveCard.tsx       Summary of the uploaded archive
+│   │   ├── SeenBeforeNotice.tsx  Notice for archives checked before
+│   │   ├── AuditConfigPanel.tsx  Scan settings
+│   │   ├── CustomPersona.tsx     Custom option
+│   │   ├── WishBox.tsx           Box for typing or talking
+│   │   ├── ResultsDashboard.tsx  Flagged tweets
+│   │   ├── HistoryView.tsx       Past scans
+│   │   ├── ProfileView.tsx       Profile page
+│   │   ├── AdminView.tsx         Admin page
+│   │   ├── Collapse.tsx          Sections that open and close
+│   │   └── useConfirm.tsx        Confirm pop-up
+│   └── lib/
+│       ├── api.ts                Talks to the backend
+│       ├── auditStream.ts        Receives results while a scan runs
+│       ├── auditState.ts         Saves results in the browser
+│       ├── scanLinks.ts          Links History to saved results
+│       ├── archivePreview.ts     Opens the .zip and reads the tweets
+│       ├── custom.ts             Saves custom requests in the browser
+│       ├── useVoiceNote.ts       Records voice notes
+│       ├── exports.ts            CSV and full report
+│       ├── categories.ts         Names and colours of each problem type
+│       ├── types.ts              Shared types
+│       └── ui.ts                 Shared button and box styles
+│
+├── evals/                        Measures how fairly a model judges
+│   ├── run.py                    Runs the check
+│   ├── tweets.json               Test tweets from Nigeria
+│   ├── world.json                Test tweets from many cultures
+│   ├── hard.json                 Tweets that are easy to misjudge
+│   ├── holdout.json              Tweets set aside for a final check
+│   └── profiles.json             Tweets where the author's job matters
+│
+├── tests/                        Backend tests
+├── docs/                         Pictures in this README
+├── Dockerfile                    Builds the website and backend into one app
+├── render.yaml                   Hosting setup for Render
+├── requirements.txt              Python packages
+├── config.example.json           Example settings file from the first version
+├── .env.example                  Every setting, ready to copy
+└── tradeoff.md                   Design notes from the first version
 ```
+
+### Tests
 
 ```bash
 python -m pytest       # run the tests
