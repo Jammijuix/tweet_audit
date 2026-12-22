@@ -83,6 +83,7 @@ export interface BatchAuditResponse {
 }
 
 export interface ArchiveSummary {
+  archiveKey: string;
   sourceName: string;
   sourceSizeBytes: number;
   extractedFiles: string[];

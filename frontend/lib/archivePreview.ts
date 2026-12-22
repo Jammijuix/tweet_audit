@@ -151,8 +151,17 @@ function normalizeAndCollectTweets(
   // Sort oldest-first so "First 5 years" audits chronologically from earliest post onward
   originalTweets.sort((a, b) => a.timestampMs - b.timestampMs);
 
+  const earliestDateIso = Number.isFinite(minTime) ? toIsoDate(minTime) : null;
+  const latestDateIso = Number.isFinite(maxTime) ? toIsoDate(maxTime) : null;
+  const firstId = originalTweets[0]?.id ?? "none";
+  const lastId = originalTweets[originalTweets.length - 1]?.id ?? "none";
+  const archiveKey = `${sourceName}:${originalTweets.length}:${firstId}:${lastId}`
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .slice(0, 120);
+
   return {
     summary: {
+      archiveKey,
       sourceName,
       sourceSizeBytes,
       extractedFiles: chunks.map((c) => c.name),
@@ -160,8 +169,8 @@ function normalizeAndCollectTweets(
       originalCount: originalTweets.length,
       retweetCount,
       replyCount,
-      earliestDateIso: Number.isFinite(minTime) ? toIsoDate(minTime) : null,
-      latestDateIso: Number.isFinite(maxTime) ? toIsoDate(maxTime) : null,
+      earliestDateIso,
+      latestDateIso,
     },
     originalTweets,
   };

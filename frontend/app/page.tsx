@@ -190,13 +190,16 @@ export default function AuditPage() {
 
   const persistCurrentState = useCallback(
     (
+      archiveKey: string,
       persona: PersonaId,
       nextAudited: Set<string>,
       nextFlagged: FlaggedTweet[],
       nextDeleted: Set<string>,
       nextKept: Set<string>
     ) => {
+      if (!archiveKey) return;
       savePersonaState({
+        archiveKey,
         persona,
         auditedIds: Array.from(nextAudited),
         flaggedTweets: nextFlagged,
@@ -208,10 +211,24 @@ export default function AuditPage() {
     []
   );
 
+  const activeArchiveKey = archiveSummary?.archiveKey ?? "";
+
   useEffect(() => {
     let ignore = false;
     async function restore() {
-      const saved = loadPersonaState(selectedPersona);
+      if (!activeArchiveKey) {
+        if (ignore) return;
+        setAuditedIds(new Set());
+        setFlaggedTweets([]);
+        setDeletedIds(new Set());
+        setKeptIds(new Set());
+        setHasRun(false);
+        setAuditedCount(0);
+        setTargetCount(0);
+        setIsPaused(false);
+        return;
+      }
+      const saved = loadPersonaState(activeArchiveKey, selectedPersona);
       if (ignore) return;
       const nextAudited = new Set(saved.auditedIds);
       const nextDeleted = new Set(saved.deletedIds);
@@ -229,7 +246,7 @@ export default function AuditPage() {
     return () => {
       ignore = true;
     };
-  }, [selectedPersona]);
+  }, [activeArchiveKey, selectedPersona]);
 
   const checkBackendHealth = useCallback(async () => {
     setBackendStatus("checking");
@@ -318,8 +335,8 @@ export default function AuditPage() {
   };
 
   const handleResetSavedHistory = () => {
-    clearPersonaState(selectedPersona);
-    const empty = createEmptyPersonaState(selectedPersona);
+    clearPersonaState(activeArchiveKey, selectedPersona);
+    const empty = createEmptyPersonaState(activeArchiveKey, selectedPersona);
     setAuditedIds(new Set(empty.auditedIds));
     setFlaggedTweets(empty.flaggedTweets);
     setDeletedIds(new Set(empty.deletedIds));
@@ -335,7 +352,7 @@ export default function AuditPage() {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      persistCurrentState(selectedPersona, auditedIdsRef.current, flaggedTweetsRef.current, next, keptIdsRef.current);
+      persistCurrentState(activeArchiveKey, selectedPersona, auditedIdsRef.current, flaggedTweetsRef.current, next, keptIdsRef.current);
       return next;
     });
   };
@@ -345,7 +362,7 @@ export default function AuditPage() {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      persistCurrentState(selectedPersona, auditedIdsRef.current, flaggedTweetsRef.current, deletedIdsRef.current, next);
+      persistCurrentState(activeArchiveKey, selectedPersona, auditedIdsRef.current, flaggedTweetsRef.current, deletedIdsRef.current, next);
       return next;
     });
   };
@@ -413,6 +430,7 @@ export default function AuditPage() {
       setAuditedIds(nextAuditedSet);
       setFlaggedTweets(nextFlaggedList);
       persistCurrentState(
+        activeArchiveKey,
         selectedPersona,
         nextAuditedSet,
         nextFlaggedList,

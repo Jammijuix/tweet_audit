@@ -1,6 +1,7 @@
 import type { FlaggedTweet, PersonaId } from "./types";
 
 export interface StoredPersonaState {
+  archiveKey: string;
   persona: PersonaId;
   auditedIds: string[];
   flaggedTweets: FlaggedTweet[];
@@ -9,14 +10,18 @@ export interface StoredPersonaState {
   updatedAt: string;
 }
 
-const STORAGE_PREFIX = "tweetaudit_state_v1_";
+const STORAGE_PREFIX = "tweetaudit_state_v2_";
 
-function storageKey(persona: PersonaId): string {
-  return `${STORAGE_PREFIX}${persona}`;
+function storageKey(archiveKey: string, persona: PersonaId): string {
+  return `${STORAGE_PREFIX}${archiveKey}_${persona}`;
 }
 
-export function createEmptyPersonaState(persona: PersonaId): StoredPersonaState {
+export function createEmptyPersonaState(
+  archiveKey: string,
+  persona: PersonaId
+): StoredPersonaState {
   return {
+    archiveKey,
     persona,
     auditedIds: [],
     flaggedTweets: [],
@@ -26,15 +31,19 @@ export function createEmptyPersonaState(persona: PersonaId): StoredPersonaState 
   };
 }
 
-export function loadPersonaState(persona: PersonaId): StoredPersonaState {
-  if (typeof window === "undefined") {
-    return createEmptyPersonaState(persona);
+export function loadPersonaState(
+  archiveKey: string,
+  persona: PersonaId
+): StoredPersonaState {
+  if (typeof window === "undefined" || !archiveKey) {
+    return createEmptyPersonaState(archiveKey, persona);
   }
   try {
-    const raw = window.localStorage.getItem(storageKey(persona));
-    if (!raw) return createEmptyPersonaState(persona);
+    const raw = window.localStorage.getItem(storageKey(archiveKey, persona));
+    if (!raw) return createEmptyPersonaState(archiveKey, persona);
     const parsed = JSON.parse(raw) as Partial<StoredPersonaState>;
     return {
+      archiveKey,
       persona,
       auditedIds: Array.isArray(parsed.auditedIds) ? parsed.auditedIds.map(String) : [],
       flaggedTweets: Array.isArray(parsed.flaggedTweets) ? parsed.flaggedTweets : [],
@@ -43,27 +52,30 @@ export function loadPersonaState(persona: PersonaId): StoredPersonaState {
       updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : new Date().toISOString(),
     };
   } catch {
-    return createEmptyPersonaState(persona);
+    return createEmptyPersonaState(archiveKey, persona);
   }
 }
 
 export function savePersonaState(state: StoredPersonaState): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || !state.archiveKey) return;
   try {
     const payload: StoredPersonaState = {
       ...state,
       updatedAt: new Date().toISOString(),
     };
-    window.localStorage.setItem(storageKey(state.persona), JSON.stringify(payload));
+    window.localStorage.setItem(
+      storageKey(state.archiveKey, state.persona),
+      JSON.stringify(payload)
+    );
   } catch {
     // Ignore storage quota errors cleanly so auditing continues in memory.
   }
 }
 
-export function clearPersonaState(persona: PersonaId): void {
-  if (typeof window === "undefined") return;
+export function clearPersonaState(archiveKey: string, persona: PersonaId): void {
+  if (typeof window === "undefined" || !archiveKey) return;
   try {
-    window.localStorage.removeItem(storageKey(persona));
+    window.localStorage.removeItem(storageKey(archiveKey, persona));
   } catch {
     // Ignore storage errors cleanly.
   }
