@@ -12,6 +12,8 @@ services:
         value: openai
       - key: OPENAI_API_KEY
         sync: false
+      - key: GROQ_API_KEY # turns voice notes into text
+        sync: false
       - key: INVITE_CODE # people need this to sign up
         sync: false
       - key: BREVO_API_KEY # sends "forgot password" emails

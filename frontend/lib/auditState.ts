@@ -1,8 +1,8 @@
-import type { FlaggedTweet, ParsedTweet, PersonaId } from "./types";
+import type { FlaggedTweet, ParsedTweet, ResultsId } from "./types";
 
 export interface StoredPersonaState {
   archiveKey: string;
-  persona: PersonaId;
+  persona: ResultsId;
   auditedIds: string[];
   flaggedTweets: FlaggedTweet[];
   deletedIds: string[];
@@ -61,13 +61,13 @@ async function runOnce<T>(
   });
 }
 
-function storageKey(archiveKey: string, persona: PersonaId): string {
+function storageKey(archiveKey: string, persona: ResultsId): string {
   return `${STORAGE_PREFIX}${archiveKey}_${persona}`;
 }
 
 export function createEmptyPersonaState(
   archiveKey: string,
-  persona: PersonaId
+  persona: ResultsId
 ): StoredPersonaState {
   return {
     archiveKey,
@@ -82,7 +82,7 @@ export function createEmptyPersonaState(
 
 export async function loadPersonaState(
   archiveKey: string,
-  persona: PersonaId
+  persona: ResultsId
 ): Promise<StoredPersonaState> {
   if (typeof window === "undefined" || !archiveKey) {
     return createEmptyPersonaState(archiveKey, persona);
@@ -143,11 +143,11 @@ function mergeStates(older: StoredPersonaState, newer: StoredPersonaState): Stor
   };
 }
 
-function backupKey(archiveKey: string, persona: PersonaId): string {
+function backupKey(archiveKey: string, persona: ResultsId): string {
   return `${storageKey(archiveKey, persona)}_backup`;
 }
 
-async function loadBackup(archiveKey: string, persona: PersonaId): Promise<StoredPersonaState> {
+async function loadBackup(archiveKey: string, persona: ResultsId): Promise<StoredPersonaState> {
   const saved = await runInStore<StoredPersonaState | undefined>("readonly", (s) =>
     s.get(backupKey(archiveKey, persona))
   );
@@ -155,7 +155,7 @@ async function loadBackup(archiveKey: string, persona: PersonaId): Promise<Store
 }
 
 /** Starts the archive afresh, but keeps the old results so History can still open them. */
-export async function clearPersonaState(archiveKey: string, persona: PersonaId): Promise<void> {
+export async function clearPersonaState(archiveKey: string, persona: ResultsId): Promise<void> {
   if (typeof window === "undefined" || !archiveKey) return;
   const key = storageKey(archiveKey, persona);
   const backup = mergeStates(
@@ -168,7 +168,7 @@ export async function clearPersonaState(archiveKey: string, persona: PersonaId):
 }
 
 /** Brings back everything ever saved for an archive. Returns false when this browser has nothing. */
-export async function restoreSavedResults(archiveKey: string, persona: PersonaId): Promise<boolean> {
+export async function restoreSavedResults(archiveKey: string, persona: ResultsId): Promise<boolean> {
   const merged = mergeStates(
     await loadBackup(archiveKey, persona),
     await loadPersonaState(archiveKey, persona)
@@ -179,14 +179,14 @@ export async function restoreSavedResults(archiveKey: string, persona: PersonaId
 }
 
 /** Permanently removes everything saved for an archive and persona. */
-export async function deleteSavedResults(archiveKey: string, persona: PersonaId): Promise<void> {
+export async function deleteSavedResults(archiveKey: string, persona: ResultsId): Promise<void> {
   const key = storageKey(archiveKey, persona);
   await runInStore("readwrite", (s) => s.delete(key));
   await runInStore("readwrite", (s) => s.delete(backupKey(archiveKey, persona)));
   window.localStorage.removeItem(key);
 }
 
-export type SavedKeys = Partial<Record<PersonaId, string>>;
+export type SavedKeys = Partial<Record<ResultsId, string>>;
 
 /**
  * Finds earlier results for these tweets, even when the file was renamed or downloaded again.
@@ -194,7 +194,7 @@ export type SavedKeys = Partial<Record<PersonaId, string>>;
  */
 export async function findSavedKeys(tweets: ParsedTweet[], ownKey: string): Promise<SavedKeys> {
   const ids = new Set(tweets.map((t) => t.id));
-  const best: Partial<Record<PersonaId, { key: string; shared: number }>> = {};
+  const best: Partial<Record<ResultsId, { key: string; shared: number }>> = {};
   const keys = await runInStore("readonly", (s) => s.getAllKeys());
   for (const key of keys) {
     if (String(key).endsWith("_backup")) continue; // cleared by the user
@@ -206,5 +206,5 @@ export async function findSavedKeys(tweets: ParsedTweet[], ownKey: string): Prom
       best[saved.persona] = { key: saved.archiveKey, shared };
     }
   }
-  return Object.fromEntries(Object.entries(best).map(([persona, match]) => [persona, match.key]));
+  return Object.fromEntries(Object.entries(best).map(([persona, match]) => [persona, match?.key]));
 }

@@ -1,9 +1,9 @@
-import type { PersonaId } from "./types";
+import type { ResultsId } from "./types";
 
 /** Remembers which results in this browser belong to a scan. The server only knows the totals. */
 export interface ScanLink {
   archiveKey: string;
-  persona: PersonaId;
+  persona: ResultsId;
 }
 
 const PREFIX = "tweetaudit_scan_";

@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect, text
 
-from scr import db, main
+from scr import db, main, voice
 from scr.config import settings
 from scr.models import AuditResult, BatchAuditRequest
 from scr.persona import about_author
@@ -26,7 +26,7 @@ def fake_llm(mocker):
     mocker.patch("scr.main.resolve_run_limits", return_value=(4, 50, 0))
     seen = {"about": []}
 
-    def fake(batch, persona, control=None, about=""):
+    def fake(batch, persona, control=None, about="", custom=None):
         seen["about"].append(about)
         control.before_request(1)
         control.record_usage("gpt-6-luna", 10, fresh=1_000_000, output=0)
@@ -48,6 +48,7 @@ def test_sign_up_log_out_and_log_in(sign_up):
     client = sign_up(email="Ada@Example.com ", about="Nurse")
     assert client.get("/api/me").json() == {
         "email": "ada@example.com", "about": "Nurse", "is_admin": False, "tweets_left": None,
+        "voice_available": voice.is_available(),
     }
     cookie = client.cookies.get("tweetaudit_session")
     client.post("/api/auth/logout")
@@ -182,7 +183,7 @@ def test_pausing_returns_the_allowance_before_running_calls_end(sign_up, mocker)
     mocker.patch("scr.main.resolve_run_limits", return_value=(2, 10, 0))
     release = threading.Event()
 
-    def slow_after_first(batch, persona, control=None, about=""):
+    def slow_after_first(batch, persona, control=None, about="", custom=None):
         if batch[0].id != "1000":
             release.wait(5)
         control.record_usage("gpt-6-luna", 1, fresh=100, output=0)

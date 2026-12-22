@@ -7,7 +7,16 @@ export type PersonaId =
   | "anti_cringe"
   | "naija_street"
   | "sfw"
-  | "clumsy_takes";
+  | "clumsy_takes"
+  | "custom";
+
+/** Names a set of saved results. Every custom wish has its own. */
+export type ResultsId = PersonaId | `custom_${string}`;
+
+export interface CustomRules {
+  flag: string[];
+  keep: string[];
+}
 
 export interface PersonaOption {
   id: PersonaId;
@@ -34,12 +43,17 @@ export const PERSONAS: PersonaOption[] = [
   {
     id: "naija_street",
     label: "Only real harm",
-    tagline: "Leaves cruise and dragging alone. Finds hate, threats and fraud.",
+    tagline: "Leaves jokes, banter and strong opinions alone. Finds hate, threats and fraud.",
   },
   {
     id: "clumsy_takes",
     label: "Bad takes",
     tagline: "Finds false claims and reckless generalisations.",
+  },
+  {
+    id: "custom",
+    label: "Custom",
+    tagline: "You decide. Say it in your own words, in any language.",
   },
 ];
 

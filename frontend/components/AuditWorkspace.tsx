@@ -22,16 +22,26 @@ import {
   type SavedKeys,
 } from "@/lib/auditState";
 import { apiJson, type Me, type ScanSummary } from "@/lib/api";
+import {
+  forgetWish,
+  labelOf,
+  loadCurrentWish,
+  loadWish,
+  personaOf,
+  resultsIdFor,
+  saveCurrentWish,
+  type CustomWish,
+} from "@/lib/custom";
 import { streamAudit } from "@/lib/auditStream";
 import { removeScanLinks, saveScanLink, type ScanLink } from "@/lib/scanLinks";
 import { CARD, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 import {
-  PERSONAS,
   STREAM_CHUNK_SIZE,
   type ArchiveSummary,
   type FlaggedTweet,
   type ParsedTweet,
   type PersonaId,
+  type ResultsId,
   type ThemeMode,
 } from "@/lib/types";
 
@@ -79,6 +89,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
   const [skipLinkOnly, setSkipLinkOnly] = useState<boolean>(true);
   const [skipAlreadyAudited, setSkipAlreadyAudited] = useState<boolean>(true);
   const [selectedPersona, setSelectedPersona] = useState<PersonaId>("corporate");
+  const [wish, setWish] = useState<CustomWish | null>(null); // for the Custom option
   const [sampleLimit, setSampleLimit] = useState<number>(0);
   const [username, setUsername] = useState<string>("");
 
@@ -119,10 +130,12 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
         savedPersona === "anti_cringe" ||
         savedPersona === "naija_street" ||
         savedPersona === "sfw" ||
-        savedPersona === "clumsy_takes"
+        savedPersona === "clumsy_takes" ||
+        savedPersona === "custom"
       ) {
         setSelectedPersona(savedPersona);
       }
+      setWish(loadCurrentWish());
       if (savedUsername) {
         setUsername(savedUsername);
       }
@@ -136,6 +149,18 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
   const handleSelectPersona = (persona: PersonaId) => {
     setSelectedPersona(persona);
     window.localStorage.setItem(LAST_PERSONA_KEY, persona);
+  };
+
+  const handleChangeWish = (next: CustomWish) => {
+    setWish(next);
+    saveCurrentWish(next);
+  };
+
+  /** Shows a set of saved results, bringing back the custom wish it was made with. */
+  const handleSelectResults = (id: ResultsId) => {
+    const savedWish = loadWish(id);
+    if (savedWish) handleChangeWish(savedWish);
+    handleSelectPersona(personaOf(id));
   };
 
   const handleChangeUsername = (value: string) => {
@@ -208,7 +233,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
   const persistCurrentState = useCallback(
     (
       archiveKey: string,
-      persona: PersonaId,
+      persona: ResultsId,
       nextAudited: Set<string>,
       nextFlagged: FlaggedTweet[],
       nextDeleted: Set<string>,
@@ -230,8 +255,10 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     []
   );
 
+  const resultsId = resultsIdFor(selectedPersona, wish);
+  const needsWish = selectedPersona === "custom" && !wish;
   const activeArchiveKey = archiveSummary
-    ? (savedKeys[selectedPersona] ?? archiveSummary.archiveKey)
+    ? (savedKeys[resultsId] ?? archiveSummary.archiveKey)
     : openedArchiveKey;
 
   useEffect(() => {
@@ -249,7 +276,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
         setIsPaused(false);
         return;
       }
-      const saved = await loadPersonaState(activeArchiveKey, selectedPersona);
+      const saved = await loadPersonaState(activeArchiveKey, resultsId);
       if (ignore) return;
       const nextAudited = new Set(saved.auditedIds);
       const nextDeleted = new Set(saved.deletedIds);
@@ -267,7 +294,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     return () => {
       ignore = true;
     };
-  }, [activeArchiveKey, selectedPersona, reloadCount]);
+  }, [activeArchiveKey, resultsId, reloadCount]);
 
   const filteredTweetsInRange = useMemo(() => {
     if (originalTweets.length === 0) return [];
@@ -348,12 +375,12 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     );
     if (!sure) return;
     try {
-      await clearPersonaState(activeArchiveKey, selectedPersona);
+      await clearPersonaState(activeArchiveKey, resultsId);
     } catch {
       setApiError("This browser could not start over. Your saved results were not changed");
       return;
     }
-    const empty = createEmptyPersonaState(activeArchiveKey, selectedPersona);
+    const empty = createEmptyPersonaState(activeArchiveKey, resultsId);
     setAuditedIds(new Set(empty.auditedIds));
     setFlaggedTweets(empty.flaggedTweets);
     setDeletedIds(new Set(empty.deletedIds));
@@ -369,7 +396,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      persistCurrentState(activeArchiveKey, selectedPersona, auditedIdsRef.current, flaggedTweetsRef.current, next, keptIdsRef.current);
+      persistCurrentState(activeArchiveKey, resultsId, auditedIdsRef.current, flaggedTweetsRef.current, next, keptIdsRef.current);
       return next;
     });
   };
@@ -379,7 +406,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      persistCurrentState(activeArchiveKey, selectedPersona, auditedIdsRef.current, flaggedTweetsRef.current, deletedIdsRef.current, next);
+      persistCurrentState(activeArchiveKey, resultsId, auditedIdsRef.current, flaggedTweetsRef.current, deletedIdsRef.current, next);
       return next;
     });
   };
@@ -434,7 +461,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
       setAuditedIds(auditedCopy);
       persistCurrentState(
         activeArchiveKey,
-        selectedPersona,
+        resultsId,
         auditedCopy,
         flaggedList,
         deletedIdsRef.current,
@@ -447,6 +474,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
         await streamAudit({
           scanId: scanIdRef.current,
           persona: selectedPersona,
+          custom: selectedPersona === "custom" ? wish?.rules : undefined,
           username: username.trim() || "i/web",
           tweets: pending.slice(i, i + STREAM_CHUNK_SIZE),
           signal: controller.signal,
@@ -529,7 +557,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
         range_end: endDate,
       });
       scanIdRef.current = scan.id;
-      saveScanLink(scan.id, { archiveKey: activeArchiveKey, persona: selectedPersona });
+      saveScanLink(scan.id, { archiveKey: activeArchiveKey, persona: resultsId });
     } catch (err: unknown) {
       setApiError(err instanceof Error ? err.message : String(err));
       setIsAuditing(false);
@@ -571,10 +599,11 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
   const handleScansDeleted = async (scanIds: number[]) => {
     for (const link of removeScanLinks(scanIds)) {
       await deleteSavedResults(link.archiveKey, link.persona);
+      if (link.persona !== resultsId) forgetWish(link.persona);
       setSavedKeys((current) =>
         current[link.persona] === link.archiveKey ? { ...current, [link.persona]: undefined } : current
       );
-      if (link.archiveKey === activeArchiveKey && link.persona === selectedPersona) {
+      if (link.archiveKey === activeArchiveKey && link.persona === resultsId) {
         // These results are on screen, so clear them there too.
         runQueueRef.current = [];
         runDoneRef.current = new Set();
@@ -589,7 +618,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
       handleClearSession();
     }
     setOpenedArchiveKey(link.archiveKey);
-    handleSelectPersona(link.persona);
+    handleSelectResults(link.persona);
     setReloadCount((n) => n + 1);
     setShowSetup(false);
     setView("audit");
@@ -600,7 +629,9 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     () => filteredTweetsInRange.filter((t) => !auditedIds.has(t.id)).length,
     [filteredTweetsInRange, auditedIds]
   );
-  const otherPersona = PERSONAS.find((p) => p.id !== selectedPersona && savedKeys[p.id]);
+  const otherResults = (Object.keys(savedKeys) as ResultsId[]).find(
+    (id) => id !== resultsId && savedKeys[id] && (personaOf(id) !== "custom" || loadWish(id))
+  );
 
   const limitedByAllowance =
     me.tweets_left !== null &&
@@ -631,7 +662,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
                               <button
                   type="button"
                   onClick={handleStartAudit}
-                  disabled={!archiveSummary || plannedCount === 0}
+                  disabled={!archiveSummary || plannedCount === 0 || needsWish}
                   className={`${PRIMARY_BUTTON} w-full`}
                 >
                   {extractingStatus ? (
@@ -641,6 +672,8 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
                   )}
                   {!archiveSummary
                     ? "Check my tweets"
+                    : needsWish
+                      ? "Say what you want first"
                     : plannedCount === 0 && hasRun
                       ? "Every tweet is checked"
                       : `Check ${plannedCount.toLocaleString()} tweets`}
@@ -688,6 +721,9 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
                 onEditProfile={() => setView("profile")}
                 selectedPersona={selectedPersona}
                 onSelectPersona={handleSelectPersona}
+                wish={wish}
+                onChangeWish={handleChangeWish}
+                voiceAvailable={me.voice_available}
                 startDate={startDate}
                 endDate={endDate}
                 earliestDate={archiveSummary?.earliestDateIso ?? null}
@@ -730,25 +766,25 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
               </div>
             )}
 
-            {archiveSummary && justUploaded && !isAuditing && (auditedIds.size > 0 || otherPersona) && (
+            {archiveSummary && justUploaded && !isAuditing && (auditedIds.size > 0 || otherResults) && (
               <SeenBeforeNotice
                 hasResults={auditedIds.size > 0}
                 uncheckedCount={uncheckedCount}
                 plannedCount={plannedCount}
-                otherLabel={otherPersona?.label}
+                otherLabel={otherResults && labelOf(otherResults)}
                 onCheck={isPanelOpen ? undefined : handleStartAudit}
                 onClear={async () => {
                   await handleResetSavedHistory();
                   setIsPanelOpen(true);
                   setShowSetup(true);
                 }}
-                onSeeOther={() => otherPersona && handleSelectPersona(otherPersona.id)}
+                onSeeOther={() => otherResults && handleSelectResults(otherResults)}
               />
             )}
 
             {hasRun ? (
               <ResultsDashboard
-                key={`${activeArchiveKey}_${selectedPersona}`}
+                key={`${activeArchiveKey}_${resultsId}`}
                 totalAudited={auditedCount}
                 totalTarget={targetCount}
                 isAuditing={isAuditing}

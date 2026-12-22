@@ -1,9 +1,10 @@
 import { apiFetch } from "./api";
-import type { AuditStreamEvent, ParsedTweet, PersonaId } from "./types";
+import type { AuditStreamEvent, CustomRules, ParsedTweet, PersonaId } from "./types";
 
 interface StreamAuditOptions {
   scanId: number;
   persona: PersonaId;
+  custom?: CustomRules;
   username: string;
   tweets: ParsedTweet[];
   signal: AbortSignal;
@@ -14,6 +15,7 @@ interface StreamAuditOptions {
 export async function streamAudit({
   scanId,
   persona,
+  custom,
   username,
   tweets,
   signal,
@@ -26,6 +28,7 @@ export async function streamAudit({
     body: JSON.stringify({
       scan_id: scanId,
       persona,
+      custom,
       username,
       tweets: tweets.map((t) => ({
         id: t.id,

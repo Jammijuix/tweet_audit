@@ -8,7 +8,7 @@ from sqlalchemy import func, select, update
 from scr.accounts import admin_user, current_user
 from scr.config import settings
 from scr.db import Scan, User, iso, session, utcnow
-from scr.persona import AUDIT_PERSONAS
+from scr.persona import PERSONA_LABELS
 
 router = APIRouter(prefix="/api")
 
@@ -84,7 +84,7 @@ def _scan_payload(scan: Scan) -> dict:
     return {
         "id": scan.id,
         "persona": scan.persona,
-        "persona_label": AUDIT_PERSONAS.get(scan.persona, {}).get("label", scan.persona),
+        "persona_label": PERSONA_LABELS.get(scan.persona, scan.persona),
         "about": scan.about,
         "range_start": scan.range_start,
         "range_end": scan.range_end,
@@ -98,7 +98,7 @@ def _scan_payload(scan: Scan) -> dict:
 
 @router.post("/scans")
 def start_scan(form: NewScan, user: User = Depends(current_user)):
-    if form.persona not in AUDIT_PERSONAS:
+    if form.persona not in PERSONA_LABELS:
         raise HTTPException(status_code=400, detail=f"Unknown audit persona '{form.persona}'.")
     return _scan_payload(create_scan(user, form))
 

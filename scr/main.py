@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from scr import accounts, activity, db
+from scr import accounts, activity, custom, db
 from scr.accounts import admin_user, current_user
 from scr.config import settings
 from scr.parser import parse_archive_bytes
@@ -26,7 +26,7 @@ from scr.evaluator import (
     resolve_run_limits,
 )
 from scr.models import BatchAuditRequest
-from scr.persona import AUDIT_PERSONAS
+from scr.persona import AUDIT_PERSONAS, CUSTOM
 from scr.throttle import RunControl, SharedLimits
 from scr.tweet_text import compact_text
 
@@ -47,6 +47,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="TweetAudit App", lifespan=lifespan)
 app.include_router(accounts.router)
 app.include_router(activity.router)
+app.include_router(custom.router)
 shared_limits = SharedLimits()
 
 #allowed Next.js to communicate with backend
@@ -181,7 +182,10 @@ async def audit_tweets_stream(payload: BatchAuditRequest, user: db.User = Depend
     Lines are {"type": "batch"}, then one final {"type": "done"} or {"type": "fatal"}.
     Failed tweets are counted but never listed as audited, so the client can retry them.
     """
-    if payload.persona not in AUDIT_PERSONAS:
+    if payload.persona == CUSTOM:
+        if not payload.custom:
+            raise HTTPException(status_code=400, detail="Tell us which tweets you want to find first.")
+    elif payload.persona not in AUDIT_PERSONAS:
         raise HTTPException(status_code=400, detail=f"Unknown audit persona '{payload.persona}'.")
     if len(payload.tweets) > MAX_STREAM_TWEETS:
         raise HTTPException(
@@ -241,7 +245,9 @@ async def audit_tweets_stream(payload: BatchAuditRequest, user: db.User = Depend
             while len(running) < limit and (batch := next(batches, None)) is not None:
                 future = loop.run_in_executor(
                     pool,
-                    lambda b=batch: evaluate_tweet_batch(b, payload.persona, control=control, about=user.about),
+                    lambda b=batch: evaluate_tweet_batch(
+                        b, payload.persona, control=control, about=user.about, custom=payload.custom
+                    ),
                 )
                 running[future] = batch
 

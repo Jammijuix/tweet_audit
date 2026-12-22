@@ -1,5 +1,5 @@
 from pydantic import BaseModel, field_validator, computed_field, Field
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from datetime import datetime
 import html
 from typing import Optional
@@ -114,8 +114,18 @@ class FlaggedOnlyResponse(BaseModel):
     flagged: list[FlaggedItem]
 
 
+Point = Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class CustomRules(BaseModel):
+    """What someone asked for in their own words, as points the audit can follow."""
+    flag: list[Point] = Field(min_length=1, max_length=8)
+    keep: list[Point] = Field(default=[], max_length=8)
+
+
 class BatchAuditRequest(BaseModel):
     persona: str = "corporate"
+    custom: Optional[CustomRules] = None  # needed when persona is "custom"
     username: str = "i/web"
     scan_id: Optional[int] = None
     tweets: list[BatchTweetInput]

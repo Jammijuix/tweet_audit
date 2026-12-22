@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { addYearsIso } from "@/lib/archivePreview";
+import type { CustomWish } from "@/lib/custom";
 import { MAX_WINDOW_YEARS, PERSONAS, type PersonaId } from "@/lib/types";
 import { CARD, INPUT } from "@/lib/ui";
 import { Field } from "./AuthScreen";
 import { Collapse } from "./Collapse";
+import { CustomPersona } from "./CustomPersona";
 
 interface AuditConfigPanelProps {
   open: boolean;
@@ -15,6 +17,9 @@ interface AuditConfigPanelProps {
   onEditProfile: () => void;
   selectedPersona: PersonaId;
   onSelectPersona: (persona: PersonaId) => void;
+  wish: CustomWish | null;
+  onChangeWish: (wish: CustomWish) => void;
+  voiceAvailable: boolean;
   startDate: string;
   endDate: string;
   earliestDate: string | null;
@@ -45,6 +50,9 @@ export function AuditConfigPanel({
   onEditProfile,
   selectedPersona,
   onSelectPersona,
+  wish,
+  onChangeWish,
+  voiceAvailable,
   startDate,
   endDate,
   earliestDate,
@@ -126,6 +134,11 @@ export function AuditConfigPanel({
             ))}
           </select>
         </Field>
+        {selectedPersona === "custom" && (
+          <div className="py-1.5">
+            <CustomPersona wish={wish} onChange={onChangeWish} voiceAvailable={voiceAvailable} disabled={disabled} />
+          </div>
+        )}
         <p className="text-xs text-[var(--text-secondary)]">
           {about ? `Judged as: ${about}. ` : "Add your work for fairer results. "}
           <button type="button" onClick={onEditProfile} className={LINK_BUTTON}>

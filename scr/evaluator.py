@@ -17,8 +17,9 @@ from scr.models import (
     BatchTweetInput,
     FlaggedOnlyResponse,
     Tweet,
+    CustomRules,
 )
-from scr.persona import AUDIT_PERSONAS, CATEGORIES, about_author
+from scr.persona import AUDIT_PERSONAS, CATEGORIES, CUSTOM, CUSTOM_OUTPUT_RULES, about_author, custom_instruction
 from scr.throttle import AuditCancelled, RunControl
 from scr.tweet_text import compact_text, prompt_line
 
@@ -527,6 +528,32 @@ def _words(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.lower()))
 
 
+def complete_json(system_instruction: str, prompt: str, control: RunControl) -> str:
+    """Ask the configured model for one JSON reply."""
+    provider = normalize_provider()
+    model, key = resolve_model(provider), resolve_api_key(provider)
+    if provider == "gemini":
+        reply = get_client().models.generate_content(
+            model=model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction, response_mime_type="application/json", temperature=0.1
+            ),
+        )
+        text = reply.text or ""
+    elif provider == "anthropic":
+        text = _call_anthropic(model, key, system_instruction, prompt, 3, control)
+    else:
+        try:
+            text = _call_openai_compatible(provider, model, key, system_instruction, prompt, 3, control=control)
+        except RuntimeError as exc:
+            if "json_validate_failed" not in str(exc):
+                raise
+            # Groq rejects its own malformed JSON; ask once more without JSON mode.
+            text = _call_openai_compatible(provider, model, key, system_instruction, prompt, 3, False, control)
+    return _repair_json_text(text)
+
+
 BATCH_OUTPUT_RULES = (
     "Input: one post per line as `number| text`, or `number [tag]| text`.\n"
     "Judge every post on its own. Return ONLY the posts to flag, as JSON:\n"
@@ -537,7 +564,8 @@ BATCH_OUTPUT_RULES = (
     "Categories only name a post you already flagged under the FLAG or \"Always flag\" list. They are never a reason "
     "to flag. Pick the closest: " + "; ".join(f"{key} ({text})" for key, text in CATEGORIES.items()) + ".\n"
     "Priority: high = could cost the author a job, get the account reported or seriously hurt someone. "
-    "medium = makes the author look bad. low = minor, deleting it is optional. Use high sparingly."
+    "medium = makes the author look bad. low = minor, deleting it is optional. Use high sparingly. "
+    "Low is not for posts you are unsure about: leave those out."
 )
 
 
@@ -555,9 +583,13 @@ def evaluate_tweet_batch(
     model: str | None = None,
     control: RunControl | None = None,
     about: str = "",
+    custom: CustomRules | None = None,
 ) -> dict[str, AuditResult]:
     """Evaluate a batch of tweets in one structured-output call using the selected provider."""
-    if persona not in AUDIT_PERSONAS:
+    if persona == CUSTOM:
+        if not custom:
+            raise ValueError("A custom audit needs its rules.")
+    elif persona not in AUDIT_PERSONAS:
         raise ValueError(f"Unknown audit persona '{persona}'. Valid options: {', '.join(AUDIT_PERSONAS)}")
     if not tweets:
         return {}
@@ -568,7 +600,7 @@ def evaluate_tweet_batch(
             f"Unknown LLM provider '{prov}'. Valid options: {', '.join(PROVIDER_DEFAULTS)}"
         )
 
-    selected = AUDIT_PERSONAS[persona]
+    rules = custom_instruction(custom) if persona == CUSTOM else AUDIT_PERSONAS[persona]["system_instruction"]
     resolved_model = resolve_model(prov, model)
     resolved_key = resolve_api_key(prov, api_key)
     prompt = "\n".join(
@@ -651,7 +683,9 @@ def evaluate_tweet_batch(
                 )
         return mapped
 
-    system_instruction = f"{selected['system_instruction']}{about_author(about)}\n\n{BATCH_OUTPUT_RULES}"
+    system_instruction = f"{rules}{about_author(about)}\n\n{BATCH_OUTPUT_RULES}"
+    if persona == CUSTOM:
+        system_instruction += f"\n\n{CUSTOM_OUTPUT_RULES}"
 
     if prov != "gemini":
         last_validation_err: ValidationError | None = None
@@ -698,7 +732,7 @@ def evaluate_tweet_batch(
                 halves: dict[str, AuditResult] = {}
                 for part in (tweets[:middle], tweets[middle:]):
                     halves.update(
-                        evaluate_tweet_batch(part, persona, max_retries, api_key, provider, model, control, about)
+                        evaluate_tweet_batch(part, persona, max_retries, api_key, provider, model, control, about, custom)
                     )
                 return halves
             except Exception as e:

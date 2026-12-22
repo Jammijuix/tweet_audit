@@ -15,15 +15,19 @@ Exporting your personal Twitter/X archive bundles gigabytes of media files, maki
 ## Features
 
 - **In-Memory Streaming Parser**: Reads `data/tweets.js` directly from uploaded bytes using custom delimiters, without persisting raw posts to disk.
-- **Custom Audit Personas**: Choose from 5 tailored auditing profiles:
+- **Custom Audit Personas**: Choose from 5 tailored auditing profiles, or describe your own:
 
   | Persona | Description |
   |---|---|
   | `corporate` | Recruiter-ready. Flags workplace attacks, vulgarity, and unprofessional rants. |
   | `anti_cringe` | Flags teenage melodrama, oversharing, and edge-lord posts. |
-  | `naija_street` | Tailored to Nigerian digital discourse. Safeguards local Pidgin banter, satire, and slang while strictly flagging scams, ethnic bigotry, and harassment. |
+  | `naija_street` | Flags only real harm: hate, credible threats, harassment, exposed private details and fraud. Banter, sarcasm and strong opinions stay, whatever the culture. |
   | `sfw` | Strict filtering for NSFW or explicit language. |
   | `clumsy_takes` | Detects aged hot takes, poorly aged opinions, and flawed arguments. |
+  | `custom` | The user types or says what they want in any language. The AI turns it into points to look for and points to leave alone, which they can check before scanning. |
+
+  Voice notes are transcribed with Groq (`GROQ_API_KEY`), or OpenAI (`OPENAI_API_KEY`) if there is no Groq key, and are never saved. Hosted sites need HTTPS for the microphone.
+  Check how fairly the configured model judges with `python -m evals.run`. It covers many cultures and languages.
 
 - **Structured JSON Audits**: Enforces strict Pydantic schemas (`flagged`, `confidence`, `category`, `reason`) using Gemini structured outputs.
 - **Stateful Resumption and Error Handling**: Checkpoints audit progress locally (`audit_state.json`) so interrupted runs resume safely without re-evaluating duplicate tweets.
@@ -149,7 +153,7 @@ You can test the auditing pipeline directly from your terminal:
    --- Select Audit Persona ---
    [1] Corporate & Recruiter Ready
    [2] Anti-Cringe & Teen Drama
-   [3] Naija Banter vs. Real Hate
+   [3] Only Real Harm
    [4] Safe For Work (SFW)
    [5] Clumsy & Bad Takes
 

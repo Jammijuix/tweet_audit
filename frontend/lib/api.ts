@@ -6,6 +6,7 @@ export interface Me {
   is_admin: boolean;
   /** Null means no limit. */
   tweets_left: number | null;
+  voice_available: boolean;
 }
 
 export interface ScanSummary {
