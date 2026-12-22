@@ -1,5 +1,5 @@
 from pydantic import BaseModel, field_validator, computed_field, Field
-from typing import Optional
+from typing import Annotated, Literal, Optional
 from datetime import datetime
 import html
 from typing import Optional
@@ -64,12 +64,18 @@ class AuditResult(BaseModel):
     reason: str = Field(
         description="Concise rationale explaining why the tweet was flagged or allowed."
     )
+    priority: Literal["high", "medium", "low"] = Field(
+        default="medium",
+        description="How urgent deletion is: high, medium or low."
+    )
 
 
 class BatchTweetInput(BaseModel):
     id: str
     full_text: str
     created_at: str = ""
+    # "friend" = someone the user replies to often, "reply" = anyone else, "" = own post
+    context: Literal["", "reply", "friend"] = ""
 
 
 class BatchAuditItem(BaseModel):
@@ -78,6 +84,7 @@ class BatchAuditItem(BaseModel):
         description="True if the tweet violates the persona standards, False otherwise."
     )
     confidence: float = Field(
+        default=1.0,
         description="Confidence score between 0.0 and 1.0 regarding the audit decision."
     )
     category: Optional[str] = Field(
@@ -85,6 +92,7 @@ class BatchAuditItem(BaseModel):
         description="Short category label when flagged (e.g., 'toxic_argument', 'cynical_rant').",
     )
     reason: str = Field(
+        default="",
         description="Concise rationale explaining why the tweet was flagged or allowed."
     )
 
@@ -93,9 +101,33 @@ class BatchAuditResponse(BaseModel):
     items: list[BatchAuditItem]
 
 
+class FlaggedItem(BaseModel):
+    id: str
+    starts: str
+    confidence: float
+    category: str
+    priority: str
+    reason: str
+
+
+class FlaggedOnlyResponse(BaseModel):
+    flagged: list[FlaggedItem]
+
+
+Point = Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class CustomRules(BaseModel):
+    """What someone asked for in their own words, as points the audit can follow."""
+    flag: list[Point] = Field(min_length=1, max_length=8)
+    keep: list[Point] = Field(default=[], max_length=8)
+
+
 class BatchAuditRequest(BaseModel):
     persona: str = "corporate"
+    custom: Optional[CustomRules] = None  # needed when persona is "custom"
     username: str = "i/web"
+    scan_id: Optional[int] = None
     tweets: list[BatchTweetInput]
 
 

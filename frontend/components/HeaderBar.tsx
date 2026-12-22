@@ -1,95 +1,94 @@
 "use client";
 
-import { RefreshCw, ShieldCheck, Lock, Trash2 } from "lucide-react";
-import type { BackendStatus } from "@/lib/types";
+import { ChartColumn, History, Monitor, Moon, PanelLeftClose, PanelLeftOpen, ScanSearch, Sun, UserRound } from "lucide-react";
+import type { ThemeMode } from "@/lib/types";
+import { Logo } from "./Logo";
+
+export type View = "audit" | "history" | "profile" | "admin";
 
 interface HeaderBarProps {
-  backendStatus: BackendStatus;
-  hasSessionData: boolean;
-  onRetryHealth: () => void;
-  onClearSession: () => void;
+  view: View;
+  isAdmin: boolean;
+  themeMode: ThemeMode;
+  isPanelOpen: boolean;
+  onTogglePanel: () => void;
+  onChangeView: (view: View) => void;
+  onChangeTheme: (mode: ThemeMode) => void;
 }
 
+const VIEWS: Array<{ id: View; label: string; icon: typeof Sun }> = [
+  { id: "audit", label: "Audit", icon: ScanSearch },
+  { id: "history", label: "History", icon: History },
+  { id: "admin", label: "Admin", icon: ChartColumn },
+  { id: "profile", label: "Profile", icon: UserRound },
+];
+
+const THEMES: Record<ThemeMode, { next: ThemeMode; label: string; icon: typeof Sun }> = {
+  light: { next: "dark", label: "Light theme", icon: Sun },
+  dark: { next: "system", label: "Dark theme", icon: Moon },
+  system: { next: "light", label: "System theme", icon: Monitor },
+};
+
 export function HeaderBar({
-  backendStatus,
-  hasSessionData,
-  onRetryHealth,
-  onClearSession,
+  view,
+  isAdmin,
+  themeMode,
+  isPanelOpen,
+  onTogglePanel,
+  onChangeView,
+  onChangeTheme,
 }: HeaderBarProps) {
+  const PanelIcon = isPanelOpen ? PanelLeftClose : PanelLeftOpen;
+  const panelLabel = isPanelOpen ? "Hide side panel" : "Show side panel";
+  const theme = THEMES[themeMode];
   return (
-    <header className="border-b border-slate-800/80 bg-slate-950/75 backdrop-blur-md sticky top-0 z-20">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold tracking-tight text-white text-base">
-                TweetAudit
-              </span>
-              <span
-                title="Tweets remain only in browser tab memory and vanish when you close the tab. Zero database."
-                className="hidden sm:inline-flex items-center gap-1 rounded-full bg-slate-900 border border-slate-800 px-2.5 py-0.5 text-[11px] font-medium text-slate-300"
-              >
-                <Lock className="h-3 w-3 text-emerald-400" />
-                Ephemeral Session • No DB
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 hidden sm:block">
-              Private in-browser .zip extraction &amp; 5-year batched AI audit
-            </p>
-          </div>
-        </div>
-
+    <header className="h-14 border-b border-[var(--hairline)] bg-[var(--surface-deep)]/90 backdrop-blur-sm sticky top-0 z-20">
+      <div className="max-w-[1200px] mx-auto px-3 sm:px-5 h-full flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          {hasSessionData && (
-            <button
-              type="button"
-              onClick={onClearSession}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 hover:border-rose-500/40 hover:text-rose-300 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition cursor-pointer"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Clear Session</span>
-            </button>
-          )}
-
-          <div
-            className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium border ${
-              backendStatus === "online"
-                ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-300"
-                : backendStatus === "offline"
-                  ? "bg-rose-500/10 border-rose-500/25 text-rose-300"
-                  : "bg-slate-900 border-slate-800 text-slate-400"
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                backendStatus === "online"
-                  ? "bg-emerald-400"
-                  : backendStatus === "offline"
-                    ? "bg-rose-400"
-                    : "bg-slate-500 animate-pulse"
-              }`}
-            />
-            {backendStatus === "online"
-              ? "FastAPI Connected"
-              : backendStatus === "offline"
-                ? "Backend Offline"
-                : "Checking API..."}
-          </div>
-
           <button
             type="button"
-            onClick={onRetryHealth}
-            title="Recheck backend connection"
-            className="p-2 rounded-lg border border-slate-800 bg-slate-900/70 text-slate-400 hover:text-slate-200 hover:border-slate-700 transition cursor-pointer"
+            onClick={onTogglePanel}
+            title={panelLabel}
+            aria-label={panelLabel}
+            aria-expanded={isPanelOpen}
+            className={`h-10 w-10 rounded-[8px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer shrink-0 ${
+              view === "audit" ? "" : "invisible"
+            }`}
           >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${backendStatus === "checking" ? "animate-spin" : ""}`}
-            />
+            <PanelIcon className="h-4 w-4" strokeWidth={1.5} />
           </button>
+          {/* Phones need the room for the buttons */}
+          <span className="hidden sm:block">
+            <Logo />
+          </span>
         </div>
+        <nav aria-label="Main" className="flex items-center gap-0.5 sm:gap-1">
+          {VIEWS.filter((item) => item.id !== "admin" || isAdmin).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onChangeView(id)}
+              aria-current={view === id ? "page" : undefined}
+              className={`h-10 px-2.5 sm:px-3 rounded-[8px] text-[13px] inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer ${
+                view === id
+                  ? "bg-[var(--surface-hover)] text-[var(--text-primary)] font-medium"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              <Icon className="hidden min-[430px]:block h-4 w-4" strokeWidth={1.5} />
+              {label}
+            </button>
+          ))}
+        </nav>
+        <button
+          type="button"
+          onClick={() => onChangeTheme(theme.next)}
+          title={theme.label}
+          aria-label={`${theme.label}. Change theme`}
+          className="h-10 w-10 rounded-[8px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center justify-center cursor-pointer shrink-0"
+        >
+          <theme.icon className="h-4 w-4" strokeWidth={1.5} />
+        </button>
       </div>
     </header>
   );

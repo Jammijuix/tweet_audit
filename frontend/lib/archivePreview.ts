@@ -1,5 +1,5 @@
 import { BlobReader, TextWriter, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js";
-import { MAX_WINDOW_YEARS, type LoadedSessionArchive, type ParsedTweet } from "./types";
+import type { LoadedSessionArchive, ParsedTweet } from "./types";
 
 interface RawArchiveTweet {
   id?: string | number;
@@ -8,6 +8,7 @@ interface RawArchiveTweet {
   text?: string;
   created_at?: string;
   in_reply_to_status_id_str?: string | null;
+  in_reply_to_screen_name?: string | null;
 }
 
 interface RawArchiveEntry {
@@ -42,19 +43,6 @@ export function addYearsIso(isoDate: string, years: number): string {
   if (!y || !m || !d) return isoDate;
   const dt = new Date(Date.UTC(y + years, m - 1, d));
   return dt.toISOString().slice(0, 10);
-}
-
-export function clampEndDateToMaxWindow(
-  startIso: string,
-  desiredEndIso: string,
-  maxArchiveIso?: string | null
-): string {
-  if (!startIso) return desiredEndIso;
-  const maxAllowed = addYearsIso(startIso, MAX_WINDOW_YEARS);
-  let clamped = desiredEndIso && desiredEndIso >= startIso ? desiredEndIso : startIso;
-  if (clamped > maxAllowed) clamped = maxAllowed;
-  if (maxArchiveIso && clamped > maxArchiveIso) clamped = maxArchiveIso;
-  return clamped;
 }
 
 function unescapeHtmlEntities(input: string): string {
@@ -92,6 +80,9 @@ function parseTweetScriptText(rawContent: string, fileName: string): Array<RawAr
   return parsed as Array<RawArchiveEntry & RawArchiveTweet>;
 }
 
+// Replying to someone this often suggests they know each other.
+const FRIEND_REPLY_COUNT = 5;
+
 function normalizeAndCollectTweets(
   chunks: Array<{ name: string; content: string }>,
   sourceName: string,
@@ -99,6 +90,8 @@ function normalizeAndCollectTweets(
 ): LoadedSessionArchive {
   const seenIds = new Set<string>();
   const originalTweets: ParsedTweet[] = [];
+  const replyTargets: Array<{ tweet: ParsedTweet; handle: string }> = [];
+  const repliesByHandle = new Map<string, number>();
   let totalEntries = 0;
   let retweetCount = 0;
   let replyCount = 0;
@@ -138,21 +131,42 @@ function normalizeAndCollectTweets(
       const isReply = Boolean(raw.in_reply_to_status_id_str);
       if (isReply) replyCount += 1;
 
-      originalTweets.push({
+      const tweet: ParsedTweet = {
         id,
         full_text: text,
         created_at: timestampMs > 0 ? new Date(timestampMs).toISOString() : String(raw.created_at ?? ""),
         timestampMs,
         isReply,
-      });
+        context: isReply ? "reply" : "",
+      };
+      originalTweets.push(tweet);
+
+      const handle = raw.in_reply_to_screen_name?.toLowerCase();
+      if (isReply && handle) {
+        replyTargets.push({ tweet, handle });
+        repliesByHandle.set(handle, (repliesByHandle.get(handle) ?? 0) + 1);
+      }
     }
+  }
+
+  for (const { tweet, handle } of replyTargets) {
+    if ((repliesByHandle.get(handle) ?? 0) >= FRIEND_REPLY_COUNT) tweet.context = "friend";
   }
 
   // Sort oldest-first so "First 5 years" audits chronologically from earliest post onward
   originalTweets.sort((a, b) => a.timestampMs - b.timestampMs);
 
+  const earliestDateIso = Number.isFinite(minTime) ? toIsoDate(minTime) : null;
+  const latestDateIso = Number.isFinite(maxTime) ? toIsoDate(maxTime) : null;
+  const firstId = originalTweets[0]?.id ?? "none";
+  const lastId = originalTweets[originalTweets.length - 1]?.id ?? "none";
+  const archiveKey = `${sourceName}:${originalTweets.length}:${firstId}:${lastId}`
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .slice(0, 120);
+
   return {
     summary: {
+      archiveKey,
       sourceName,
       sourceSizeBytes,
       extractedFiles: chunks.map((c) => c.name),
@@ -160,8 +174,8 @@ function normalizeAndCollectTweets(
       originalCount: originalTweets.length,
       retweetCount,
       replyCount,
-      earliestDateIso: Number.isFinite(minTime) ? toIsoDate(minTime) : null,
-      latestDateIso: Number.isFinite(maxTime) ? toIsoDate(maxTime) : null,
+      earliestDateIso,
+      latestDateIso,
     },
     originalTweets,
   };

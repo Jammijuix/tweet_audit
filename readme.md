@@ -15,15 +15,19 @@ Exporting your personal Twitter/X archive bundles gigabytes of media files, maki
 ## Features
 
 - **In-Memory Streaming Parser**: Reads `data/tweets.js` directly from uploaded bytes using custom delimiters, without persisting raw posts to disk.
-- **Custom Audit Personas**: Choose from 5 tailored auditing profiles:
+- **Custom Audit Personas**: Choose from 5 tailored auditing profiles, or describe your own:
 
   | Persona | Description |
   |---|---|
   | `corporate` | Recruiter-ready. Flags workplace attacks, vulgarity, and unprofessional rants. |
   | `anti_cringe` | Flags teenage melodrama, oversharing, and edge-lord posts. |
-  | `naija_street` | Tailored to Nigerian digital discourse. Safeguards local Pidgin banter, satire, and slang while strictly flagging scams, ethnic bigotry, and harassment. |
+  | `naija_street` | Flags only real harm: hate, credible threats, harassment, exposed private details and fraud. Banter, sarcasm and strong opinions stay, whatever the culture. |
   | `sfw` | Strict filtering for NSFW or explicit language. |
   | `clumsy_takes` | Detects aged hot takes, poorly aged opinions, and flawed arguments. |
+  | `custom` | The user types or says what they want in any language. The AI turns it into points to look for and points to leave alone, which they can check before scanning. |
+
+  Voice notes are transcribed with Groq (`GROQ_API_KEY`), or OpenAI (`OPENAI_API_KEY`) if there is no Groq key, and are never saved. Hosted sites need HTTPS for the microphone.
+  Check how fairly the configured model judges with `python -m evals.run`. It covers many cultures and languages.
 
 - **Structured JSON Audits**: Enforces strict Pydantic schemas (`flagged`, `confidence`, `category`, `reason`) using Gemini structured outputs.
 - **Stateful Resumption and Error Handling**: Checkpoints audit progress locally (`audit_state.json`) so interrupted runs resume safely without re-evaluating duplicate tweets.
@@ -149,7 +153,7 @@ You can test the auditing pipeline directly from your terminal:
    --- Select Audit Persona ---
    [1] Corporate & Recruiter Ready
    [2] Anti-Cringe & Teen Drama
-   [3] Naija Banter vs. Real Hate
+   [3] Only Real Harm
    [4] Safe For Work (SFW)
    [5] Clumsy & Bad Takes
 
@@ -176,7 +180,29 @@ To launch the web interface:
    npm run dev
    ```
 
-3. Open `http://localhost:3000` to upload `tweets.js` directly through the browser.
+3. Open `http://localhost:3000`, create an account and choose your archive (`.zip` or `tweets.js`).
+
+### Accounts and the admin dashboard
+
+With `DATABASE_URL` blank, accounts are kept in `data/tweetaudit.db`. Set it to a Postgres address to use Postgres.
+To see the Admin page, sign up in the app first, then run:
+
+```bash
+python -m scr.make_admin you@example.com
+```
+
+### Hosting for free
+
+`Dockerfile` builds the site and backend into one app. `render.yaml` runs it on Render's free plan:
+
+1. Create a free Postgres database at [Neon](https://neon.com) and copy its connection string.
+2. Push this repository to GitHub.
+3. In [Render](https://render.com), choose **New > Blueprint** and pick the repository.
+4. Fill in `DATABASE_URL`, `OPENAI_API_KEY` and an `INVITE_CODE` to share with testers.
+5. For "Forgot password" emails, make a free [Brevo](https://www.brevo.com) account, verify a sender address, and fill in
+   `BREVO_API_KEY` and `EMAIL_FROM`.
+
+The free plan sleeps after 15 minutes without visitors, and the next visit takes about a minute to load.
 
 ---
 
@@ -196,5 +222,7 @@ To launch the web interface:
 ## Privacy Architecture
 
 - Only `data/tweets.js` is processed; media files (images, videos, direct messages) are ignored completely.
+- The database holds only accounts, scan totals and usage. Tweets, reasons and links stay in the user's browser.
+- Tweet text is sent to the configured AI provider for judging, and is covered by that provider's own data policy.
 - Archives are read and parsed directly from memory byte streams without saving copies to disk or remote servers.
 - The only local artifacts created are progress tracking files (`audit_state.json`) and the flagged results CSV.

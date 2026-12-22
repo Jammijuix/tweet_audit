@@ -5,27 +5,36 @@ import "./globals.css";
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
 });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  weight: ["400", "500"],
 });
 
 export const metadata: Metadata = {
-  title: "TweetAudit — AI Twitter/X Archive Sanitizer",
+  title: "TweetAudit",
   description:
-    "Audit, filter, and sanitize historical Twitter/X posts using Gemini structured outputs and customizable personal-brand personas.",
+    "Find the old tweets that could hurt you. Your tweets are never saved on our server.",
 };
+
+// Apply saved/system theme before first paint to prevent flash
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('tweetaudit_theme')||'system';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body
-        className="min-h-full flex flex-col bg-[#070a0f] text-slate-100 font-sans selection:bg-emerald-500/30 selection:text-emerald-200"
+        className="min-h-full flex flex-col bg-[var(--surface-page)] text-[var(--text-primary)] font-sans selection:bg-[var(--accent-fill)]/20"
         suppressHydrationWarning
       >
         {children}
