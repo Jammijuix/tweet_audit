@@ -9,7 +9,8 @@ import { CARD, SECONDARY_BUTTON } from "@/lib/ui";
 
 interface HistoryViewProps {
   isAuditing: boolean;
-  onOpen: (link: ScanLink) => void;
+  /** Resolves to false when this browser no longer has the tweets. */
+  onOpen: (link: ScanLink) => Promise<boolean>;
 }
 
 function yearsOf(scan: ScanSummary): string {
@@ -20,6 +21,28 @@ function yearsOf(scan: ScanSummary): string {
 export function HistoryView({ isAuditing, onOpen }: HistoryViewProps) {
   const [scans, setScans] = useState<ScanSummary[] | null>(null);
   const [error, setError] = useState("");
+  const [openingId, setOpeningId] = useState(0);
+  const [missing, setMissing] = useState<{ id: number; reason: string } | null>(null);
+
+  const open = async (scan: ScanSummary, link: ScanLink) => {
+    setOpeningId(scan.id);
+    setMissing(null);
+    try {
+      if (!(await onOpen(link))) {
+        setMissing({
+          id: scan.id,
+          reason:
+            scan.audited === 0
+              ? "This scan stopped before any tweet was checked"
+              : "These tweets are no longer saved in this browser. That happens after clearing site data or using a private window",
+        });
+      }
+    } catch {
+      setMissing({ id: scan.id, reason: "This browser could not read the saved tweets. Reload the page and try again" });
+    } finally {
+      setOpeningId(0);
+    }
+  };
 
   useEffect(() => {
     apiJson<{ scans: ScanSummary[] }>("/api/scans")
@@ -35,6 +58,11 @@ export function HistoryView({ isAuditing, onOpen }: HistoryViewProps) {
           We save only these totals. The tweets themselves are in the browser you scanned with
         </p>
       </div>
+      {isAuditing && (
+        <p role="status" className={`${CARD} px-4 py-3 text-[13px]`}>
+          A scan is running. You can open old results when it finishes or you pause it
+        </p>
+      )}
       {error && <p role="alert" className="text-[13px] text-[var(--negative)]">{error}</p>}
       {!scans && !error && <p className="text-[13px] text-[var(--text-muted)]">Loading</p>}
       {scans?.length === 0 && (
@@ -74,14 +102,19 @@ export function HistoryView({ isAuditing, onOpen }: HistoryViewProps) {
               {link ? (
                 <button
                   type="button"
-                  disabled={isAuditing}
-                  onClick={() => onOpen(link)}
+                  disabled={isAuditing || openingId !== 0}
+                  onClick={() => void open(scan, link)}
                   className={SECONDARY_BUTTON}
                 >
-                  See tweets
+                  {openingId === scan.id ? "Opening" : "See tweets"}
                 </button>
               ) : (
                 <span className="text-xs text-[var(--text-muted)]">Tweets are on another device</span>
+              )}
+              {missing?.id === scan.id && (
+                <p role="alert" className="w-full text-[13px] text-[var(--negative)]">
+                  {missing.reason}
+                </p>
               )}
             </li>
           );

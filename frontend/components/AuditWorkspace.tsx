@@ -14,6 +14,7 @@ import {
   clearPersonaState,
   createEmptyPersonaState,
   loadPersonaState,
+  restoreSavedResults,
   savePersonaState,
 } from "@/lib/auditState";
 import { apiJson, type Me, type ScanSummary } from "@/lib/api";
@@ -54,6 +55,8 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
   const [view, setView] = useState<View>("audit");
   // Results opened from history, without loading the archive again.
   const [openedArchiveKey, setOpenedArchiveKey] = useState<string>("");
+  // Goes up to read saved results again, even when the archive and persona stay the same.
+  const [reloadCount, setReloadCount] = useState<number>(0);
   const [showSetup, setShowSetup] = useState<boolean>(true); // shrinks to one line once a scan starts
   const [isPanelOpen, setIsPanelOpen] = useState<boolean>(true);
   const [themeMode, setThemeMode] = useState<ThemeMode>("system");
@@ -254,7 +257,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     return () => {
       ignore = true;
     };
-  }, [activeArchiveKey, selectedPersona]);
+  }, [activeArchiveKey, selectedPersona, reloadCount]);
 
   const filteredTweetsInRange = useMemo(() => {
     if (originalTweets.length === 0) return [];
@@ -320,8 +323,18 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     setStatusNote("");
   };
 
-  const handleResetSavedHistory = () => {
-    void clearPersonaState(activeArchiveKey, selectedPersona);
+  const handleResetSavedHistory = async () => {
+    const sure = window.confirm(
+      "Start over with this archive? The next scan will check every tweet again and use up your allowance. " +
+        "You can still open the old results from History."
+    );
+    if (!sure) return;
+    try {
+      await clearPersonaState(activeArchiveKey, selectedPersona);
+    } catch {
+      setApiError("This browser could not start over. Your saved results were not changed");
+      return;
+    }
     const empty = createEmptyPersonaState(activeArchiveKey, selectedPersona);
     setAuditedIds(new Set(empty.auditedIds));
     setFlaggedTweets(empty.flaggedTweets);
@@ -486,6 +499,10 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     }
 
     setIsAuditing(true);
+    const starting = new AbortController();
+    abortControllerRef.current = starting;
+    // Ask the browser not to throw saved results away when it runs low on space.
+    void navigator.storage?.persist?.().catch(() => false);
     try {
       const scan = await apiJson<ScanSummary>("/api/scans", "POST", {
         persona: selectedPersona,
@@ -497,6 +514,10 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
       saveScanLink(scan.id, { archiveKey: activeArchiveKey, persona: selectedPersona });
     } catch (err: unknown) {
       setApiError(err instanceof Error ? err.message : String(err));
+      setIsAuditing(false);
+      return;
+    }
+    if (starting.signal.aborted) {
       setIsAuditing(false);
       return;
     }
@@ -528,12 +549,15 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     setIsPaused(false);
   };
 
-  const handleOpenScan = (link: ScanLink) => {
+  const handleOpenScan = async (link: ScanLink): Promise<boolean> => {
+    if (!(await restoreSavedResults(link.archiveKey, link.persona))) return false;
     if (archiveSummary && archiveSummary.archiveKey !== link.archiveKey) handleClearSession();
     setOpenedArchiveKey(link.archiveKey);
     handleSelectPersona(link.persona);
+    setReloadCount((n) => n + 1);
     setShowSetup(false);
     setView("audit");
+    return true;
   };
 
   const limitedByAllowance =

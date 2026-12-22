@@ -246,7 +246,7 @@ export function AuditConfigPanel({
               Skip {savedAuditedCount.toLocaleString()} already checked
             </label>
             <button type="button" disabled={disabled} onClick={onResetSavedHistory} className={LINK_BUTTON}>
-              Clear
+              Start over
             </button>
           </div>
         )}

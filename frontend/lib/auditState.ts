@@ -21,7 +21,12 @@ function openDb(): Promise<IDBDatabase> {
   dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
     const request = window.indexedDB.open(DB_NAME, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE_NAME);
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      // Browsers can drop an idle connection, so open a new one next time.
+      db.onclose = () => (dbPromise = null);
+      resolve(db);
+    };
     request.onerror = () => reject(request.error);
   }).catch((err: unknown) => {
     dbPromise = null;
@@ -31,6 +36,18 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 async function runInStore<T>(
+  mode: IDBTransactionMode,
+  action: (store: IDBObjectStore) => IDBRequest<T>
+): Promise<T> {
+  try {
+    return await runOnce(mode, action);
+  } catch {
+    dbPromise = null; // the connection may be stale, so try once more with a new one
+    return runOnce(mode, action);
+  }
+}
+
+async function runOnce<T>(
   mode: IDBTransactionMode,
   action: (store: IDBObjectStore) => IDBRequest<T>
 ): Promise<T> {
@@ -110,13 +127,53 @@ export async function savePersonaState(state: StoredPersonaState): Promise<boole
   return true;
 }
 
+/** Joins two saves of the same archive. The newer verdict wins for tweets checked twice. */
+function mergeStates(older: StoredPersonaState, newer: StoredPersonaState): StoredPersonaState {
+  const checkedAgain = new Set(newer.auditedIds);
+  const union = (a: string[], b: string[]) => Array.from(new Set([...a, ...b]));
+  return {
+    ...newer,
+    auditedIds: union(older.auditedIds, newer.auditedIds),
+    flaggedTweets: [
+      ...older.flaggedTweets.filter((t) => !checkedAgain.has(t.id)),
+      ...newer.flaggedTweets,
+    ],
+    deletedIds: union(older.deletedIds, newer.deletedIds),
+    keptIds: union(older.keptIds, newer.keptIds),
+  };
+}
+
+function backupKey(archiveKey: string, persona: PersonaId): string {
+  return `${storageKey(archiveKey, persona)}_backup`;
+}
+
+async function loadBackup(archiveKey: string, persona: PersonaId): Promise<StoredPersonaState> {
+  const saved = await runInStore<StoredPersonaState | undefined>("readonly", (s) =>
+    s.get(backupKey(archiveKey, persona))
+  );
+  return saved ?? createEmptyPersonaState(archiveKey, persona);
+}
+
+/** Starts the archive afresh, but keeps the old results so History can still open them. */
 export async function clearPersonaState(archiveKey: string, persona: PersonaId): Promise<void> {
   if (typeof window === "undefined" || !archiveKey) return;
   const key = storageKey(archiveKey, persona);
+  const backup = mergeStates(
+    await loadBackup(archiveKey, persona),
+    await loadPersonaState(archiveKey, persona)
+  );
+  await runInStore("readwrite", (s) => s.put(backup, backupKey(archiveKey, persona)));
+  await runInStore("readwrite", (s) => s.delete(key));
   window.localStorage.removeItem(key);
-  try {
-    await runInStore("readwrite", (s) => s.delete(key));
-  } catch {
-    // Nothing was stored.
-  }
+}
+
+/** Brings back everything ever saved for an archive. Returns false when this browser has nothing. */
+export async function restoreSavedResults(archiveKey: string, persona: PersonaId): Promise<boolean> {
+  const merged = mergeStates(
+    await loadBackup(archiveKey, persona),
+    await loadPersonaState(archiveKey, persona)
+  );
+  if (merged.auditedIds.length === 0 && merged.flaggedTweets.length === 0) return false;
+  if (!(await savePersonaState(merged))) throw new Error("This browser is out of storage space");
+  return true;
 }
