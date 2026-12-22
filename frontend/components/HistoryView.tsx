@@ -7,6 +7,7 @@ import { formatTweetDate } from "@/lib/archivePreview";
 import { loadScanLink, type ScanLink } from "@/lib/scanLinks";
 import { PERSONAS } from "@/lib/types";
 import { CARD, SECONDARY_BUTTON } from "@/lib/ui";
+import { useConfirm } from "./useConfirm";
 
 interface HistoryViewProps {
   isAuditing: boolean;
@@ -24,6 +25,7 @@ function yearsOf(scan: ScanSummary): string {
 export function HistoryView({ isAuditing, onOpen, onDeleted }: HistoryViewProps) {
   const [scans, setScans] = useState<ScanSummary[] | null>(null);
   const [error, setError] = useState("");
+  const [confirm, confirmDialog] = useConfirm();
   const [isDeleting, setIsDeleting] = useState(false);
   const [openingId, setOpeningId] = useState(0);
   const [missing, setMissing] = useState<{ id: number; reason: string } | null>(null);
@@ -50,11 +52,13 @@ export function HistoryView({ isAuditing, onOpen, onDeleted }: HistoryViewProps)
 
   /** Deletes one scan, or the whole history when no scan is given. */
   const remove = async (scan?: ScanSummary) => {
-    const sure = window.confirm(
-      `Delete ${scan ? "this scan" : "your whole history"}? This cannot be undone. ` +
-        "The flagged tweets saved in this browser go too, unless another scan still needs them. " +
-        "Seeing them again means checking those tweets again. Nothing is deleted from X."
-    );
+    const sure = await confirm({
+      title: scan ? "Delete this scan?" : "Delete your whole history?",
+      text:
+        `The flagged tweets go too${scan ? ", unless another scan needs them" : ""}. To see them again you would ` +
+        "have to scan again. This cannot be undone. Nothing is deleted from X.",
+      confirmLabel: scan ? "Delete" : "Delete all",
+    });
     if (!sure) return;
     setIsDeleting(true);
     setError("");
@@ -78,6 +82,7 @@ export function HistoryView({ isAuditing, onOpen, onDeleted }: HistoryViewProps)
 
   return (
     <section className="max-w-[760px] space-y-4">
+      {confirmDialog}
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
           <h1 className="text-[22px] font-medium tracking-[-0.02em]">Your scans</h1>

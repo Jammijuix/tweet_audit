@@ -7,6 +7,7 @@ import { HeaderBar, type View } from "@/components/HeaderBar";
 import { HistoryView } from "@/components/HistoryView";
 import { ProfileView } from "@/components/ProfileView";
 import { SeenBeforeNotice } from "@/components/SeenBeforeNotice";
+import { useConfirm } from "@/components/useConfirm";
 import { UploadDropzone } from "@/components/UploadDropzone";
 import { AuditConfigPanel } from "@/components/AuditConfigPanel";
 import { ResultsDashboard } from "@/components/ResultsDashboard";
@@ -69,6 +70,7 @@ interface AuditWorkspaceProps {
 export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspaceProps) {
   const [view, setView] = useState<View>("audit");
   // Results opened from history, without loading the archive again.
+  const [confirm, confirmDialog] = useConfirm();
   const [openedArchiveKey, setOpenedArchiveKey] = useState<string>("");
   // Where earlier results for the loaded file are saved, when it was checked before.
   const [savedKeys, setSavedKeys] = useState<SavedKeys>({});
@@ -369,10 +371,13 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
   };
 
   const handleResetSavedHistory = async () => {
-    const sure = window.confirm(
-      "Start over with this archive? The next scan will check every tweet again and use up your allowance. " +
-        "You can still open the old results from History."
-    );
+    const sure = await confirm({
+      title: "Clear and start over?",
+      text:
+        "The next scan will check every tweet again and use up your allowance. " +
+        "You can still open the old results from History.",
+      confirmLabel: "Clear",
+    });
     if (!sure) return;
     try {
       await clearPersonaState(activeArchiveKey, resultsId);
@@ -380,6 +385,8 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
       setApiError("This browser could not start over. Your saved results were not changed");
       return;
     }
+    setIsPanelOpen(true);
+    setShowSetup(true);
     const empty = createEmptyPersonaState(activeArchiveKey, resultsId);
     setAuditedIds(new Set(empty.auditedIds));
     setFlaggedTweets(empty.flaggedTweets);
@@ -682,6 +689,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
 
   return (
     <div className="min-h-dvh flex flex-col">
+      {confirmDialog}
       <HeaderBar
         view={view}
         isAdmin={me.is_admin}
@@ -773,11 +781,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
                 plannedCount={plannedCount}
                 otherLabel={otherResults && labelOf(otherResults)}
                 onCheck={isPanelOpen ? undefined : handleStartAudit}
-                onClear={async () => {
-                  await handleResetSavedHistory();
-                  setIsPanelOpen(true);
-                  setShowSetup(true);
-                }}
+                onClear={handleResetSavedHistory}
                 onSeeOther={() => otherResults && handleSelectResults(otherResults)}
               />
             )}

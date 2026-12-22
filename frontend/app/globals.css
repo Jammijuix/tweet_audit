@@ -54,3 +54,46 @@ body {
   background-color: var(--surface-page);
   color: var(--text-primary);
 }
+
+/* Small confirm pop-up: rises in with a slight scale, and leaves faster than it came. */
+.confirm {
+  animation: confirm-in 260ms var(--ease-out);
+}
+.confirm::backdrop {
+  background: rgba(0, 0, 0, 0.28);
+  animation: confirm-fade 200ms ease-out;
+}
+.confirm-closing,
+.confirm-closing::backdrop {
+  opacity: 0;
+  transition:
+    opacity 160ms ease-in,
+    transform 160ms ease-in;
+}
+.confirm-closing {
+  transform: scale(0.97);
+}
+.confirm button:focus-visible {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 2px;
+}
+@keyframes confirm-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+  }
+}
+@keyframes confirm-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .confirm,
+  .confirm::backdrop {
+    animation: none;
+  }
+  .confirm-closing {
+    transform: none;
+  }
+}
