@@ -18,6 +18,7 @@ from scr.models import (
     Tweet,
 )
 from scr.persona import AUDIT_PERSONAS
+from scr.throttle import AuditCancelled, RunControl
 
 
 logger = logging.getLogger(__name__)
@@ -45,7 +46,16 @@ Return a structured JSON evaluation matching the requested schema.
 # Lazy-initialized Gemini client so importing the module does not require an API key immediately.
 _client: genai.Client | None = None
 
-PROVIDER_DEFAULTS: dict[str, dict[str, str | bool]] = {
+# Reused connections avoid a new TLS handshake for every batch.
+_session = requests.Session()
+_session.mount("https://", requests.adapters.HTTPAdapter(pool_connections=8, pool_maxsize=64))
+
+ERROR_CATEGORIES = {"api_error", "validation_error", "unexpected_error", "max_retries_exceeded"}
+MAX_OUTPUT_TOKENS = 2000
+RETRYABLE_STATUS = {408, 500, 502, 503, 504, 529}
+
+# Providers without speed settings send one 20-tweet request at a time.
+PROVIDER_DEFAULTS: dict[str, dict[str, str | bool | int]] = {
     "gemini": {
         "label": "Google Gemini",
         "base_url": "",
@@ -73,8 +83,12 @@ PROVIDER_DEFAULTS: dict[str, dict[str, str | bool]] = {
     "openai": {
         "label": "OpenAI",
         "base_url": "https://api.openai.com/v1",
-        "default_model": "gpt-4o-mini",
+        "default_model": "gpt-6-luna",
         "requires_key": True,
+        # OpenAI's $5 tier allows Luna 2M tokens/min; stay a little under it.
+        "concurrency": 40,
+        "batch_size": 50,
+        "tokens_per_minute": 1_800_000,
     },
     "ollama": {
         "label": "Ollama (Local & Free)",
@@ -116,6 +130,15 @@ def resolve_model(provider: str | None = None, explicit_model: str | None = None
     meta = PROVIDER_DEFAULTS.get(prov)
     default_model = str(meta["default_model"]) if meta else ""
     return (settings.llm_model or default_model).strip()
+
+
+def resolve_run_limits(provider: str | None = None) -> tuple[int, int, int]:
+    """Return (parallel requests, tweets per request, tokens per minute) for a provider."""
+    meta = PROVIDER_DEFAULTS.get(normalize_provider(provider), {})
+    concurrency = settings.llm_concurrency or int(meta.get("concurrency", 1))
+    batch_size = settings.llm_batch_size or int(meta.get("batch_size", 20))
+    tokens_per_minute = settings.llm_tokens_per_minute or int(meta.get("tokens_per_minute", 0))
+    return max(1, min(concurrency, 64)), max(1, min(batch_size, 100)), max(0, tokens_per_minute)
 
 
 def is_provider_configured(provider: str | None = None) -> bool:
@@ -162,6 +185,18 @@ def _parse_retry_wait_seconds(resp: requests.Response, attempt: int) -> float:
     return float(min(10 * (attempt + 1), 45))
 
 
+class OutputTruncated(Exception):
+    """The model hit its output limit, so the JSON is incomplete."""
+
+
+def _generation_params(provider: str, model: str) -> dict[str, object]:
+    """OpenAI reasoning models reject `max_tokens`, and `temperature` unless reasoning is off."""
+    if provider == "openai" and re.match(r"(gpt-[5-9]|o\d)", model):
+        effort = settings.llm_reasoning_effort or ("none" if model.startswith("gpt-6-luna") else "low")
+        return {"max_completion_tokens": MAX_OUTPUT_TOKENS, "reasoning_effort": effort}
+    return {"max_tokens": MAX_OUTPUT_TOKENS, "temperature": 0.1}
+
+
 def _call_openai_compatible(
     provider: str,
     model: str,
@@ -170,6 +205,7 @@ def _call_openai_compatible(
     prompt: str,
     max_retries: int = 6,
     use_json_mode: bool = True,
+    control: RunControl | None = None,
 ) -> str:
     meta = PROVIDER_DEFAULTS.get(provider)
     if not meta:
@@ -189,8 +225,7 @@ def _call_openai_compatible(
 
     body: dict[str, object] = {
         "model": model,
-        "temperature": 0.1,
-        "max_tokens": 2000,
+        **_generation_params(provider, model),
         "messages": [
             {"role": "system", "content": system_instruction},
             {"role": "user", "content": prompt},
@@ -199,41 +234,49 @@ def _call_openai_compatible(
     if use_json_mode:
         body["response_format"] = {"type": "json_object"}
 
-    last_error: Exception | None = None
+    control = control or RunControl()
+    estimated_tokens = (len(system_instruction) + len(prompt)) // 3 + 300
+
     for attempt in range(max_retries):
+        can_retry = attempt < max_retries - 1
+        control.before_request(estimated_tokens)
         try:
-            resp = requests.post(endpoint, headers=headers, json=body, timeout=60)
-            if resp.status_code == 429 and attempt < max_retries - 1:
-                wait_time = _parse_retry_wait_seconds(resp, attempt)
-                logger.warning(f"Rate limit (429) on {provider}. Waiting {wait_time:.1f}s before retry...")
-                time.sleep(wait_time)
-                continue
-            if (
-                resp.status_code == 402
-                and "in_flight_budget_exhausted" in (resp.text or "")
-                and attempt < max_retries - 1
-            ):
+            resp = _session.post(endpoint, headers=headers, json=body, timeout=60)
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            if not can_retry:
+                raise
+            logger.warning(f"{provider} connection problem, retrying: {exc}")
+            control.wait(min(2 ** attempt, 20))
+            continue
+
+        if not resp.ok and can_retry:
+            text = resp.text or ""
+            # OpenAI also uses 429 for "out of credit", which waiting cannot fix.
+            rate_limited = resp.status_code == 429 and "insufficient_quota" not in text
+            credit_hold = resp.status_code == 402 and "in_flight_budget_exhausted" in text
+            if rate_limited or credit_hold:
                 wait_time = _parse_retry_wait_seconds(resp, attempt)
                 logger.warning(
-                    f"OpenRouter in-flight credit hold (402). Waiting {wait_time:.1f}s for prior request to settle..."
+                    f"{provider} asked us to slow down ({resp.status_code}). Waiting {wait_time:.1f}s..."
                 )
-                time.sleep(wait_time)
+                control.rate_limited(wait_time)
                 continue
-            if not resp.ok:
-                raise RuntimeError(f"{provider} API error ({resp.status_code}): {resp.text[:300]}")
-            data = resp.json()
-            content = data["choices"][0]["message"]["content"]
-            if not content:
-                raise ValueError(f"Empty response from {provider} API.")
-            return _strip_code_fences(content)
-        except Exception as exc:
-            last_error = exc
-            if "429" in str(exc) and attempt < max_retries - 1:
-                time.sleep(min(10 * (attempt + 1), 45))
+            if resp.status_code in RETRYABLE_STATUS:
+                logger.warning(f"{provider} server error ({resp.status_code}), retrying...")
+                control.wait(min(2 ** attempt, 20))
                 continue
-            raise
+        if not resp.ok:
+            raise RuntimeError(f"{provider} API error ({resp.status_code}): {resp.text[:300]}")
 
-    raise RuntimeError(str(last_error) if last_error else f"Failed calling {provider} API.")
+        choice = resp.json()["choices"][0]
+        if choice.get("finish_reason") == "length":
+            raise OutputTruncated(f"{provider} response was cut off at {MAX_OUTPUT_TOKENS} tokens.")
+        content = choice["message"]["content"]
+        if not content:
+            raise RuntimeError(f"Empty response from {provider} API.")
+        return _strip_code_fences(content)
+
+    raise RuntimeError(f"Failed calling {provider} API.")
 
 
 def get_client(api_key: str | None = None) -> genai.Client:
@@ -358,6 +401,7 @@ def evaluate_tweet_batch(
     api_key: str | None = None,
     provider: str | None = None,
     model: str | None = None,
+    control: RunControl | None = None,
 ) -> dict[str, AuditResult]:
     """Evaluate a batch of tweets in one structured-output call using the selected provider."""
     if persona not in AUDIT_PERSONAS:
@@ -459,6 +503,7 @@ def evaluate_tweet_batch(
                     prompt=prompt,
                     max_retries=max(max_retries, 6),
                     use_json_mode=(parse_attempt == 0),
+                    control=control,
                 )
                 return _map_response(raw_text)
             # ValidationError subclasses ValueError, so it must be caught first.
@@ -471,8 +516,19 @@ def evaluate_tweet_batch(
                     continue
                 fallback = _fallback_result("validation_error", ve)
                 return {str(t.id): fallback for t in tweets}
-            except ValueError:
+            except (ValueError, AuditCancelled):
                 raise
+            except OutputTruncated as e:
+                if len(tweets) == 1:
+                    return {str(tweets[0].id): _fallback_result("api_error", e)}
+                middle = len(tweets) // 2
+                logger.warning(f"{e} Splitting the batch of {len(tweets)} in two.")
+                halves: dict[str, AuditResult] = {}
+                for part in (tweets[:middle], tweets[middle:]):
+                    halves.update(
+                        evaluate_tweet_batch(part, persona, max_retries, api_key, provider, model, control)
+                    )
+                return halves
             except Exception as e:
                 logger.error(f"Error occurred while evaluating batch with {prov}: {e}")
                 fallback = _fallback_result("api_error", e)

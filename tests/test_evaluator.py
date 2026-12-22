@@ -203,7 +203,7 @@ def test_api_audit_batch_surfaces_gemini_errors(mocker):
 
 def test_evaluate_tweet_batch_with_groq_provider(mocker):
     """Verifies OpenAI-compatible provider (e.g. Groq) parses JSON items cleanly including code fences."""
-    mock_post = mocker.patch("scr.evaluator.requests.post")
+    mock_post = mocker.patch("scr.evaluator._session.post")
     mock_post.return_value = SimpleNamespace(
         ok=True,
         status_code=200,
@@ -241,7 +241,7 @@ def _openai_compatible_response(content: str) -> SimpleNamespace:
 
 def test_evaluate_tweet_batch_retries_without_json_mode_when_items_is_string(mocker):
     """Verifies a malformed `items` string triggers a retry without JSON mode instead of raising."""
-    mock_post = mocker.patch("scr.evaluator.requests.post")
+    mock_post = mocker.patch("scr.evaluator._session.post")
     mock_post.side_effect = [
         _openai_compatible_response('{"items": ":[{"}'),
         _openai_compatible_response(
@@ -265,7 +265,7 @@ def test_evaluate_tweet_batch_retries_without_json_mode_when_items_is_string(moc
 
 def test_evaluate_tweet_batch_falls_back_when_items_is_string_twice(mocker):
     """Verifies repeated malformed `items` returns validation_error fallbacks instead of raising."""
-    mock_post = mocker.patch("scr.evaluator.requests.post")
+    mock_post = mocker.patch("scr.evaluator._session.post")
     mock_post.return_value = _openai_compatible_response('{"items": ":[{"}')
 
     tweets = [BatchTweetInput(id="88", full_text="Hello world")]
@@ -287,7 +287,7 @@ def test_api_list_providers():
 
 def test_evaluate_tweet_batch_repairs_trailing_commas_and_unquoted_keys(mocker):
     """Verifies minor LLM JSON glitches (trailing commas, unquoted keys) are repaired before validation."""
-    mock_post = mocker.patch("scr.evaluator.requests.post")
+    mock_post = mocker.patch("scr.evaluator._session.post")
     mock_post.return_value = SimpleNamespace(
         ok=True,
         status_code=200,
@@ -313,7 +313,7 @@ def test_evaluate_tweet_batch_repairs_trailing_commas_and_unquoted_keys(mocker):
 
 def test_evaluate_tweet_batch_accepts_flagged_only_output(mocker):
     """Verifies compact flagged-only response marks listed IDs flagged and omitted IDs clean."""
-    mock_post = mocker.patch("scr.evaluator.requests.post")
+    mock_post = mocker.patch("scr.evaluator._session.post")
     mock_post.return_value = SimpleNamespace(
         ok=True,
         status_code=200,

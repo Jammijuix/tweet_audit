@@ -2,7 +2,8 @@ export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://127.0.0.1:8000";
 
 export const MAX_WINDOW_YEARS = 5;
-export const CLIENT_BATCH_SIZE = 20;
+// Tweets per streaming request; the backend splits these into LLM batches.
+export const STREAM_CHUNK_SIZE = 20_000;
 
 export type PersonaId =
   | "corporate"
@@ -75,12 +76,16 @@ export interface FlaggedTweet {
   tweet_url: string;
 }
 
-export interface BatchAuditResponse {
-  status: string;
-  audited_count: number;
-  flagged_count: number;
-  flagged_tweets: FlaggedTweet[];
-}
+export type AuditStreamEvent =
+  | {
+      type: "batch";
+      audited_ids: string[];
+      failed_count: number;
+      flagged_tweets: FlaggedTweet[];
+      error?: string;
+    }
+  | { type: "done" }
+  | { type: "fatal"; error: string };
 
 export interface ArchiveSummary {
   archiveKey: string;

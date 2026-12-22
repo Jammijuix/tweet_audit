@@ -8,6 +8,12 @@ class Settings(BaseSettings):
     llm_model: str = ""
     llm_base_url: str = ""
 
+    # Optional speed overrides (0 or blank = the provider's default in evaluator.py)
+    llm_concurrency: int = 0
+    llm_batch_size: int = 0
+    llm_tokens_per_minute: int = 0
+    llm_reasoning_effort: str = ""
+
     # Provider-specific API keys (loaded from .env or environment)
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash"

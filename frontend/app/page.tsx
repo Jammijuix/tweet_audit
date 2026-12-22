@@ -11,16 +11,14 @@ import {
   clearPersonaState,
   createEmptyPersonaState,
   loadPersonaState,
-  mergeAuditedIds,
-  mergeFlaggedTweets,
   savePersonaState,
 } from "@/lib/auditState";
+import { streamAudit } from "@/lib/auditStream";
 import {
   API_BASE_URL,
-  CLIENT_BATCH_SIZE,
+  STREAM_CHUNK_SIZE,
   type ArchiveSummary,
   type BackendStatus,
-  type BatchAuditResponse,
   type FlaggedTweet,
   type ParsedTweet,
   type PersonaId,
@@ -28,17 +26,11 @@ import {
 } from "@/lib/types";
 
 const BARE_TCO_REGEX = /^(?:https?:\/\/t\.co\/\S+\s*)+$/i;
-const AUTO_CONCURRENCY = 1;
-const WAVE_COOLDOWN_MS = 2500;
+const UI_REFRESH_MS = 400;
+const SAVE_INTERVAL_MS = 10_000;
 const THEME_STORAGE_KEY = "tweetaudit_theme";
 const LAST_PERSONA_KEY = "tweetaudit_last_persona";
 const LAST_USERNAME_KEY = "tweetaudit_last_username";
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
-}
 
 function applyThemeClass(mode: ThemeMode) {
   const prefersDark =
@@ -80,10 +72,10 @@ export default function AuditPage() {
   const [statusNote, setStatusNote] = useState<string>("");
 
   const runQueueRef = useRef<ParsedTweet[]>([]);
-  const nextIndexRef = useRef<number>(0);
+  // IDs finished in the current run; batches complete out of order, so an index is not enough.
+  const runDoneRef = useRef<Set<string>>(new Set());
   const pauseRequestedRef = useRef<boolean>(false);
   const abortControllerRef = useRef<AbortController | null>(null);
-  const startedAtRef = useRef<number>(0);
 
   const auditedIdsRef = useRef<Set<string>>(new Set());
   const flaggedTweetsRef = useRef<FlaggedTweet[]>([]);
@@ -198,7 +190,7 @@ export default function AuditPage() {
       nextKept: Set<string>
     ) => {
       if (!archiveKey) return;
-      savePersonaState({
+      void savePersonaState({
         archiveKey,
         persona,
         auditedIds: Array.from(nextAudited),
@@ -206,6 +198,8 @@ export default function AuditPage() {
         deletedIds: Array.from(nextDeleted),
         keptIds: Array.from(nextKept),
         updatedAt: new Date().toISOString(),
+      }).then((saved) => {
+        if (!saved) setApiError("This browser could not save your progress. Export your results before closing the page");
       });
     },
     []
@@ -228,7 +222,7 @@ export default function AuditPage() {
         setIsPaused(false);
         return;
       }
-      const saved = loadPersonaState(activeArchiveKey, selectedPersona);
+      const saved = await loadPersonaState(activeArchiveKey, selectedPersona);
       if (ignore) return;
       const nextAudited = new Set(saved.auditedIds);
       const nextDeleted = new Set(saved.deletedIds);
@@ -316,9 +310,10 @@ export default function AuditPage() {
 
   const handleClearSession = () => {
     abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
     pauseRequestedRef.current = false;
     runQueueRef.current = [];
-    nextIndexRef.current = 0;
+    runDoneRef.current = new Set();
 
     setArchiveSummary(null);
     setOriginalTweets([]);
@@ -335,7 +330,7 @@ export default function AuditPage() {
   };
 
   const handleResetSavedHistory = () => {
-    clearPersonaState(activeArchiveKey, selectedPersona);
+    void clearPersonaState(activeArchiveKey, selectedPersona);
     const empty = createEmptyPersonaState(activeArchiveKey, selectedPersona);
     setAuditedIds(new Set(empty.auditedIds));
     setFlaggedTweets(empty.flaggedTweets);
@@ -367,138 +362,110 @@ export default function AuditPage() {
     });
   };
 
-  const runBatchLoop = async () => {
+  const runAudit = async () => {
     setIsAuditing(true);
     setIsPaused(false);
     setHasRun(true);
     setApiError("");
     pauseRequestedRef.current = false;
-    startedAtRef.current = Date.now();
-    const startingCompleted = nextIndexRef.current;
-
-    const queue = runQueueRef.current;
-    const handle = username.trim() || "i/web";
-    const concurrency = AUTO_CONCURRENCY;
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    let completedInThisLoop = startingCompleted;
-    let encounteredError: Error | null = null;
+    const queue = runQueueRef.current;
+    const done = runDoneRef.current;
+    const pending = queue.filter((t) => !done.has(t.id));
+    const doneAtStart = done.size;
+    const startedAt = Date.now();
 
-    const processSingleBatch = async (batch: ParsedTweet[]) => {
-      const response = await fetch(`${API_BASE_URL}/api/audit/batch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          persona: selectedPersona,
-          username: handle,
-          tweets: batch.map((t) => ({
-            id: t.id,
-            full_text: t.full_text,
-            created_at: t.created_at,
-          })),
-        }),
-      });
+    // Collected here and copied to React state on a timer, so 100k+ tweets stay responsive.
+    const audited = new Set(auditedIdsRef.current);
+    const flagged = new Map(flaggedTweetsRef.current.map((t) => [t.id, t]));
+    let flaggedChanged = false;
+    let lastRefresh = 0;
+    let lastSave = startedAt;
+    let failedCount = 0;
+    let lastFailure = "";
 
-      if (!response.ok) {
-        let detail = `${response.status} ${response.statusText}`;
-        try {
-          const errBody = (await response.json()) as { detail?: string };
-          if (errBody?.detail) detail = errBody.detail;
-        } catch {
-          // Ignore non-JSON error body
-        }
-        throw new Error(detail);
+    const refreshProgress = () => {
+      lastRefresh = Date.now();
+      setAuditedCount(done.size);
+      if (flaggedChanged) {
+        setFlaggedTweets(Array.from(flagged.values()));
+        flaggedChanged = false;
       }
-
-      const data = (await response.json()) as BatchAuditResponse;
-
-      const nextAuditedSet = new Set(
-        mergeAuditedIds(
-          Array.from(auditedIdsRef.current),
-          batch.map((t) => t.id)
-        )
+      const elapsedSec = Math.max(1, (lastRefresh - startedAt) / 1000);
+      const ratePerMin = Math.round(((done.size - doneAtStart) / elapsedSec) * 60);
+      const remaining = queue.length - done.size;
+      setStatusNote(
+        ratePerMin > 0
+          ? `${ratePerMin.toLocaleString()}/min${remaining > 0 ? `, ~${Math.ceil(remaining / ratePerMin)}m left` : ""}`
+          : ""
       );
-      const nextFlaggedList =
-        data.flagged_tweets?.length > 0
-          ? mergeFlaggedTweets(flaggedTweetsRef.current, data.flagged_tweets)
-          : flaggedTweetsRef.current;
+    };
 
-      auditedIdsRef.current = nextAuditedSet;
-      flaggedTweetsRef.current = nextFlaggedList;
-      setAuditedIds(nextAuditedSet);
-      setFlaggedTweets(nextFlaggedList);
+    const saveProgress = () => {
+      lastSave = Date.now();
+      const flaggedList = Array.from(flagged.values());
+      const auditedCopy = new Set(audited);
+      auditedIdsRef.current = auditedCopy;
+      flaggedTweetsRef.current = flaggedList;
+      setAuditedIds(auditedCopy);
       persistCurrentState(
         activeArchiveKey,
         selectedPersona,
-        nextAuditedSet,
-        nextFlaggedList,
+        auditedCopy,
+        flaggedList,
         deletedIdsRef.current,
         keptIdsRef.current
       );
-
-      completedInThisLoop += batch.length;
-      setAuditedCount(completedInThisLoop);
-
-      const elapsedSec = Math.max(1, (Date.now() - startedAtRef.current) / 1000);
-      const doneThisRun = completedInThisLoop - startingCompleted;
-      const ratePerMin = Math.round((doneThisRun / elapsedSec) * 60);
-      const remaining = Math.max(0, queue.length - completedInThisLoop);
-      const etaMin = ratePerMin > 0 ? Math.ceil(remaining / ratePerMin) : 0;
-      setStatusNote(
-        ratePerMin > 0
-          ? `${ratePerMin.toLocaleString()}/min${remaining > 0 ? `, ~${etaMin}m left` : ""}`
-          : ""
-      );
-      setBackendStatus("online");
     };
 
     try {
-      while (nextIndexRef.current < queue.length) {
-        if (pauseRequestedRef.current) {
-          setIsPaused(true);
-          return;
-        }
+      for (let i = 0; i < pending.length; i += STREAM_CHUNK_SIZE) {
+        await streamAudit({
+          persona: selectedPersona,
+          username: username.trim() || "i/web",
+          tweets: pending.slice(i, i + STREAM_CHUNK_SIZE),
+          signal: controller.signal,
+          onBatch: (event) => {
+            if (controller.signal.aborted) return;
+            for (const id of event.audited_ids) {
+              audited.add(id);
+              done.add(id);
+            }
+            for (const tweet of event.flagged_tweets) flagged.set(tweet.id, tweet);
+            if (event.flagged_tweets.length > 0) flaggedChanged = true;
+            failedCount += event.failed_count;
+            if (event.error) lastFailure = event.error;
 
-        const wave: ParsedTweet[][] = [];
-        for (let w = 0; w < concurrency && nextIndexRef.current < queue.length; w += 1) {
-          const batch = queue.slice(nextIndexRef.current, nextIndexRef.current + CLIENT_BATCH_SIZE);
-          nextIndexRef.current += batch.length;
-          wave.push(batch);
-        }
-
-        const results = await Promise.allSettled(wave.map((b) => processSingleBatch(b)));
-        const firstRejected = results.find((r) => r.status === "rejected");
-        if (firstRejected && firstRejected.status === "rejected") {
-          const reason = firstRejected.reason;
-          if (reason instanceof DOMException && reason.name === "AbortError") {
-            return;
-          }
-          encounteredError = reason instanceof Error ? reason : new Error(String(reason));
-          const completedCountInWave = results.reduce(
-            (acc, r, idx) => (r.status === "fulfilled" ? acc + wave[idx].length : acc),
-            0
-          );
-          const waveTotal = wave.reduce((acc, b) => acc + b.length, 0);
-          if (completedCountInWave < waveTotal) {
-            nextIndexRef.current = Math.max(0, nextIndexRef.current - (waveTotal - completedCountInWave));
-          }
-          break;
-        }
-
-        if (nextIndexRef.current < queue.length && !pauseRequestedRef.current) {
-          await sleep(WAVE_COOLDOWN_MS);
-        }
+            const now = Date.now();
+            if (now - lastRefresh >= UI_REFRESH_MS) refreshProgress();
+            if (now - lastSave >= SAVE_INTERVAL_MS) saveProgress();
+          },
+        });
       }
-
-      if (encounteredError) {
-        setApiError(encounteredError.message);
-        setIsPaused(nextIndexRef.current < queue.length);
+      setBackendStatus("online");
+      if (failedCount > 0) {
+        setApiError(
+          `${failedCount.toLocaleString()} tweets could not be checked. Resume to try them again. Last error: ${lastFailure}`
+        );
+        setIsPaused(true);
+      }
+    } catch (err: unknown) {
+      if (controller.signal.aborted) {
+        setIsPaused(pauseRequestedRef.current && done.size < queue.length);
+      } else {
+        setApiError(err instanceof Error ? err.message : String(err));
+        setIsPaused(done.size < queue.length);
       }
     } finally {
-      abortControllerRef.current = null;
-      setIsAuditing(false);
+      // A cleared session or newer run owns the state now, so leave it alone.
+      if (abortControllerRef.current === controller) {
+        refreshProgress();
+        saveProgress();
+        abortControllerRef.current = null;
+        setIsAuditing(false);
+      }
     }
   };
 
@@ -516,28 +483,28 @@ export default function AuditPage() {
       sampleLimit > 0 ? remainingTweetsToAudit.slice(0, sampleLimit) : remainingTweetsToAudit;
 
     runQueueRef.current = queue;
-    nextIndexRef.current = 0;
+    runDoneRef.current = new Set();
     setAuditedCount(0);
     setTargetCount(queue.length);
     setStatusNote("");
 
-    await runBatchLoop();
+    await runAudit();
   };
 
   const handlePause = () => {
     pauseRequestedRef.current = true;
+    abortControllerRef.current?.abort();
   };
 
   const handleResume = async () => {
-    if (nextIndexRef.current < runQueueRef.current.length) {
-      await runBatchLoop();
+    if (runDoneRef.current.size < runQueueRef.current.length) {
+      await runAudit();
     }
   };
 
   const handleStop = () => {
-    pauseRequestedRef.current = true;
+    pauseRequestedRef.current = false;
     abortControllerRef.current?.abort();
-    setIsAuditing(false);
     setIsPaused(false);
   };
 
