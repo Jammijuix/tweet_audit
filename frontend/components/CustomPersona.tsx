@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { apiJson } from "@/lib/api";
 import type { CustomWish } from "@/lib/custom";
 import type { CustomRules } from "@/lib/types";
-import { INPUT, PRIMARY_BUTTON } from "@/lib/ui";
-import { VoiceNoteButton } from "./VoiceNoteButton";
+import { WishBox } from "./WishBox";
 
 interface CustomPersonaProps {
   wish: CustomWish | null;
@@ -22,11 +21,11 @@ export function CustomPersona({ wish, onChange, voiceAvailable, disabled }: Cust
   const [isThinking, setIsThinking] = useState(false);
   const [error, setError] = useState("");
 
-  const understand = async () => {
+  const understand = async (said: string) => {
     setIsThinking(true);
     setError("");
     try {
-      onChange({ text, rules: await apiJson<CustomRules>("/api/custom/rules", "POST", { text }) });
+      onChange({ text: said, rules: await apiJson<CustomRules>("/api/custom/rules", "POST", { text: said }) });
       setIsEditing(false);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
@@ -71,41 +70,23 @@ export function CustomPersona({ wish, onChange, voiceAvailable, disabled }: Cust
 
   return (
     <div className="space-y-2">
-      <textarea
-        aria-label="What do you want your account to look like?"
-        value={text}
-        disabled={disabled || isThinking}
-        onChange={(e) => setText(e.target.value)}
-        maxLength={3000}
-        rows={5}
-        placeholder="Tell us how you want your account to look. For example: find tweets where I argue about politics, but leave my football jokes"
-        className={`${INPUT} h-auto py-2 leading-[1.5] resize-y`}
+      <WishBox
+        text={text}
+        onChangeText={setText}
+        onSend={understand}
+        onError={setError}
+        isSending={isThinking}
+        voiceAvailable={voiceAvailable}
+        disabled={disabled}
       />
-      {error && (
+      {error ? (
         <p role="alert" className="text-xs text-[var(--negative)]">
           {error}
         </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {voiceAvailable && (
-          <VoiceNoteButton
-            disabled={disabled || isThinking}
-            onError={setError}
-            onText={(said) => setText((typed) => (typed.trim() ? `${typed.trim()} ${said}` : said).slice(0, 3000))}
-          />
-        )}
-        <button
-          type="button"
-          onClick={understand}
-          disabled={disabled || isThinking || !text.trim()}
-          className={`${PRIMARY_BUTTON} flex-1`}
-        >
-          {isThinking && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Continue
-        </button>
-      </div>
-      {voiceAvailable && (
-        <p className="text-xs text-[var(--text-muted)]">Voice notes are turned into text by AI and never saved by us</p>
+      ) : (
+        <p className="text-xs text-[var(--text-muted)]">
+          For example: find tweets where I argue about politics, but leave my football jokes
+        </p>
       )}
     </div>
   );

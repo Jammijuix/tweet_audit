@@ -1,0 +1,131 @@
+"use client";
+
+import { useLayoutEffect, useRef } from "react";
+import { ArrowUp, Loader2, Mic, Square } from "lucide-react";
+import { useVoiceNote } from "@/lib/useVoiceNote";
+
+const BARS = 40;
+const MAX_LENGTH = 3000;
+const ROUND = "h-9 w-9 shrink-0 rounded-full inline-flex items-center justify-center transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed";
+
+interface WishBoxProps {
+  text: string;
+  onChangeText: (text: string) => void;
+  onSend: (text: string) => void;
+  onError: (message: string) => void;
+  isSending: boolean;
+  voiceAvailable: boolean;
+  disabled: boolean;
+}
+
+/** One box for typing or talking. It grows with the words, and shows a live wave while listening. */
+export function WishBox({ text, onChangeText, onSend, onError, isSending, voiceAvailable, disabled }: WishBoxProps) {
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const waveRef = useRef<HTMLDivElement>(null);
+  const levelsRef = useRef<number[]>([]);
+
+  const { status, start, finish } = useVoiceNote({
+    onError,
+    onText: (said, send) => {
+      const joined = (text.trim() ? `${text.trim()} ${said}` : said).slice(0, MAX_LENGTH);
+      onChangeText(joined);
+      if (send) onSend(joined);
+      else textareaRef.current?.focus();
+    },
+    // Drawn straight onto the page, because this runs many times a second.
+    onLevel: (level) => {
+      const levels = [...levelsRef.current, level].slice(-BARS);
+      levelsRef.current = levels;
+      const bars = waveRef.current?.children;
+      if (!bars) return;
+      for (let i = 0; i < bars.length; i++) {
+        const value = levels[levels.length - bars.length + i] ?? 0;
+        (bars[i] as HTMLElement).style.height = `${Math.max(3, value * 28)}px`;
+      }
+    },
+  });
+  const isRecording = status === "recording";
+  const isBusy = status === "writing" || isSending;
+
+  useLayoutEffect(() => {
+    const box = textareaRef.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight}px`;
+  }, [text, isRecording]);
+
+  return (
+    <div className="rounded-[18px] border border-[var(--hairline-strong)] bg-[var(--surface-card)] focus-within:border-[var(--text-secondary)] p-2">
+      <textarea
+        ref={textareaRef}
+        aria-label="How do you want your account to look?"
+        value={text}
+        rows={1}
+        maxLength={MAX_LENGTH}
+        disabled={disabled || isBusy}
+        onChange={(e) => onChangeText(e.target.value)}
+        onKeyDown={(e) => {
+          // On phones the Return key adds a line, as people expect there.
+          const isKeyboard = window.matchMedia("(pointer: fine)").matches;
+          if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || !isKeyboard) return;
+          e.preventDefault();
+          if (text.trim() && status === "idle") onSend(text);
+        }}
+        placeholder={isRecording ? "Listening" : "How do you want your account to look?"}
+        className="block w-full max-h-[260px] resize-none bg-transparent px-2 pt-1.5 pb-2 text-base sm:text-[13px] leading-[1.5] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:opacity-60"
+      />
+      <div className="flex items-center gap-1.5">
+        <div className="flex-1 min-w-0 px-2 text-xs text-[var(--text-muted)]" aria-live="polite">
+          {isRecording ? (
+            <div ref={waveRef} role="img" aria-label="Listening" className="h-7 flex items-center justify-between gap-px overflow-hidden">
+              {Array.from({ length: BARS }, (_, i) => (
+                <span key={i} className="w-[2px] h-[3px] shrink-0 rounded-full bg-[var(--text-primary)]" />
+              ))}
+            </div>
+          ) : status === "writing" ? (
+            "Writing it down"
+          ) : (
+            isSending && "Reading it"
+          )}
+        </div>
+        {isRecording ? (
+          <button
+            type="button"
+            aria-label="Stop"
+            title="Stop"
+            onClick={() => finish(false)}
+            className={`${ROUND} bg-[var(--surface-raised)] text-[var(--text-primary)]`}
+          >
+            <Square className="h-3 w-3 fill-current" />
+          </button>
+        ) : (
+          voiceAvailable && (
+            <button
+              type="button"
+              aria-label="Speak"
+              title="Speak. We never save recordings"
+              disabled={disabled || isBusy || status === "starting"}
+              onClick={() => {
+                levelsRef.current = [];
+                void start();
+              }}
+              className={`${ROUND} text-[var(--text-secondary)] hover:bg-[var(--surface-raised)] hover:text-[var(--text-primary)] disabled:opacity-40`}
+            >
+              <Mic className="h-[18px] w-[18px]" strokeWidth={1.5} />
+            </button>
+          )
+        )}
+        <button
+          type="button"
+          aria-label="Send"
+          title="Send"
+          disabled={disabled || isBusy || (!isRecording && !text.trim())}
+          onClick={() => (isRecording ? finish(true) : onSend(text))}
+          className={`${ROUND} bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-[var(--accent-ink)] disabled:opacity-30`}
+        >
+          {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" strokeWidth={2} />}
+        </button>
+      </div>
+    </div>
+  );
+}
