@@ -6,22 +6,27 @@ import { AdminView } from "@/components/AdminView";
 import { HeaderBar, type View } from "@/components/HeaderBar";
 import { HistoryView } from "@/components/HistoryView";
 import { ProfileView } from "@/components/ProfileView";
+import { SeenBeforeNotice } from "@/components/SeenBeforeNotice";
 import { UploadDropzone } from "@/components/UploadDropzone";
 import { AuditConfigPanel } from "@/components/AuditConfigPanel";
 import { ResultsDashboard } from "@/components/ResultsDashboard";
 import { loadArchiveFromFiles } from "@/lib/archivePreview";
 import {
   clearPersonaState,
+  deleteSavedResults,
   createEmptyPersonaState,
+  findSavedKeys,
   loadPersonaState,
   restoreSavedResults,
   savePersonaState,
+  type SavedKeys,
 } from "@/lib/auditState";
 import { apiJson, type Me, type ScanSummary } from "@/lib/api";
 import { streamAudit } from "@/lib/auditStream";
-import { saveScanLink, type ScanLink } from "@/lib/scanLinks";
+import { removeScanLinks, saveScanLink, type ScanLink } from "@/lib/scanLinks";
 import { CARD, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 import {
+  PERSONAS,
   STREAM_CHUNK_SIZE,
   type ArchiveSummary,
   type FlaggedTweet,
@@ -55,6 +60,9 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
   const [view, setView] = useState<View>("audit");
   // Results opened from history, without loading the archive again.
   const [openedArchiveKey, setOpenedArchiveKey] = useState<string>("");
+  // Where earlier results for the loaded file are saved, when it was checked before.
+  const [savedKeys, setSavedKeys] = useState<SavedKeys>({});
+  const [justUploaded, setJustUploaded] = useState<boolean>(false);
   // Goes up to read saved results again, even when the archive and persona stay the same.
   const [reloadCount, setReloadCount] = useState<number>(0);
   const [showSetup, setShowSetup] = useState<boolean>(true); // shrinks to one line once a scan starts
@@ -222,7 +230,9 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     []
   );
 
-  const activeArchiveKey = archiveSummary?.archiveKey ?? openedArchiveKey;
+  const activeArchiveKey = archiveSummary
+    ? (savedKeys[selectedPersona] ?? archiveSummary.archiveKey)
+    : openedArchiveKey;
 
   useEffect(() => {
     let ignore = false;
@@ -286,8 +296,14 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
 
     try {
       const loaded = await loadArchiveFromFiles(files, (msg) => setExtractingStatus(msg));
+      const found = await findSavedKeys(loaded.originalTweets, loaded.summary.archiveKey).catch(() => ({}));
       setArchiveSummary(loaded.summary);
-      setShowSetup(true);
+      setSavedKeys(found);
+      setJustUploaded(true);
+      setSkipAlreadyAudited(true);
+      setReloadCount((n) => n + 1);
+      // Kept closed for a file checked before, so on a phone the earlier results are in view.
+      setShowSetup(Object.keys(found).length === 0);
       setOriginalTweets(loaded.originalTweets);
       setStartDate(loaded.summary.earliestDateIso ?? "");
       setEndDate(loaded.summary.latestDateIso ?? "");
@@ -308,6 +324,8 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     runDoneRef.current = new Set();
 
     setArchiveSummary(null);
+    setSavedKeys({});
+    setJustUploaded(false);
     setOpenedArchiveKey("");
     setShowSetup(true);
     setOriginalTweets([]);
@@ -522,6 +540,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
       return;
     }
     setShowSetup(false);
+    setJustUploaded(false);
 
     runQueueRef.current = queue;
     runDoneRef.current = new Set();
@@ -549,9 +568,26 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     setIsPaused(false);
   };
 
+  const handleScansDeleted = async (scanIds: number[]) => {
+    for (const link of removeScanLinks(scanIds)) {
+      await deleteSavedResults(link.archiveKey, link.persona);
+      setSavedKeys((current) =>
+        current[link.persona] === link.archiveKey ? { ...current, [link.persona]: undefined } : current
+      );
+      if (link.archiveKey === activeArchiveKey && link.persona === selectedPersona) {
+        // These results are on screen, so clear them there too.
+        runQueueRef.current = [];
+        runDoneRef.current = new Set();
+        setReloadCount((n) => n + 1);
+      }
+    }
+  };
+
   const handleOpenScan = async (link: ScanLink): Promise<boolean> => {
     if (!(await restoreSavedResults(link.archiveKey, link.persona))) return false;
-    if (archiveSummary && archiveSummary.archiveKey !== link.archiveKey) handleClearSession();
+    if (archiveSummary && (savedKeys[link.persona] ?? archiveSummary.archiveKey) !== link.archiveKey) {
+      handleClearSession();
+    }
     setOpenedArchiveKey(link.archiveKey);
     handleSelectPersona(link.persona);
     setReloadCount((n) => n + 1);
@@ -559,6 +595,12 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     setView("audit");
     return true;
   };
+
+  const uncheckedCount = useMemo(
+    () => filteredTweetsInRange.filter((t) => !auditedIds.has(t.id)).length,
+    [filteredTweetsInRange, auditedIds]
+  );
+  const otherPersona = PERSONAS.find((p) => p.id !== selectedPersona && savedKeys[p.id]);
 
   const limitedByAllowance =
     me.tweets_left !== null &&
@@ -618,7 +660,9 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
       />
 
       <div className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-5 py-4 sm:py-6">
-        {view === "history" && <HistoryView isAuditing={isAuditing} onOpen={handleOpenScan} />}
+        {view === "history" && (
+          <HistoryView isAuditing={isAuditing} onOpen={handleOpenScan} onDeleted={handleScansDeleted} />
+        )}
         {view === "profile" && <ProfileView me={me} isAuditing={isAuditing} onChangeMe={onChangeMe} />}
         {view === "admin" && me.is_admin && <AdminView />}
 
@@ -684,6 +728,22 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
                 <AlertCircle className="h-4 w-4 text-[var(--negative)] shrink-0 mt-0.5" strokeWidth={1.5} />
                 <span className="break-words min-w-0">{apiError}</span>
               </div>
+            )}
+
+            {archiveSummary && justUploaded && !isAuditing && (auditedIds.size > 0 || otherPersona) && (
+              <SeenBeforeNotice
+                hasResults={auditedIds.size > 0}
+                uncheckedCount={uncheckedCount}
+                plannedCount={plannedCount}
+                otherLabel={otherPersona?.label}
+                onCheck={isPanelOpen ? undefined : handleStartAudit}
+                onClear={async () => {
+                  await handleResetSavedHistory();
+                  setIsPanelOpen(true);
+                  setShowSetup(true);
+                }}
+                onSeeOther={() => otherPersona && handleSelectPersona(otherPersona.id)}
+              />
             )}
 
             {hasRun ? (

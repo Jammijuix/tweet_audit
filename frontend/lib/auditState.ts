@@ -1,4 +1,4 @@
-import type { FlaggedTweet, PersonaId } from "./types";
+import type { FlaggedTweet, ParsedTweet, PersonaId } from "./types";
 
 export interface StoredPersonaState {
   archiveKey: string;
@@ -176,4 +176,35 @@ export async function restoreSavedResults(archiveKey: string, persona: PersonaId
   if (merged.auditedIds.length === 0 && merged.flaggedTweets.length === 0) return false;
   if (!(await savePersonaState(merged))) throw new Error("This browser is out of storage space");
   return true;
+}
+
+/** Permanently removes everything saved for an archive and persona. */
+export async function deleteSavedResults(archiveKey: string, persona: PersonaId): Promise<void> {
+  const key = storageKey(archiveKey, persona);
+  await runInStore("readwrite", (s) => s.delete(key));
+  await runInStore("readwrite", (s) => s.delete(backupKey(archiveKey, persona)));
+  window.localStorage.removeItem(key);
+}
+
+export type SavedKeys = Partial<Record<PersonaId, string>>;
+
+/**
+ * Finds earlier results for these tweets, even when the file was renamed or downloaded again.
+ * Gives the archive key with the most tweets in common for each persona.
+ */
+export async function findSavedKeys(tweets: ParsedTweet[], ownKey: string): Promise<SavedKeys> {
+  const ids = new Set(tweets.map((t) => t.id));
+  const best: Partial<Record<PersonaId, { key: string; shared: number }>> = {};
+  const keys = await runInStore("readonly", (s) => s.getAllKeys());
+  for (const key of keys) {
+    if (String(key).endsWith("_backup")) continue; // cleared by the user
+    const saved = await runInStore<StoredPersonaState | undefined>("readonly", (s) => s.get(key));
+    if (!saved) continue;
+    const shared = saved.auditedIds.reduce((count, id) => count + (ids.has(id) ? 1 : 0), 0);
+    const current = best[saved.persona]?.shared ?? 0;
+    if (shared > current || (shared > 0 && shared === current && saved.archiveKey === ownKey)) {
+      best[saved.persona] = { key: saved.archiveKey, shared };
+    }
+  }
+  return Object.fromEntries(Object.entries(best).map(([persona, match]) => [persona, match.key]));
 }

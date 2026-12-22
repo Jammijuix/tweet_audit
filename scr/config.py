@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     invite_code: str = ""  # when set, people need it to sign up
     user_tweet_limit: int = 50_000  # tweets each non-admin can audit in total (0 = no limit)
 
+    # "Forgot password" emails, sent with Brevo from an address verified there
+    brevo_api_key: str = ""
+    email_from: str = ""
+    app_url: str = ""  # the site's address; Render's own is used when blank
+    render_external_url: str = ""
+
     # Default file path for CLI runner
     archive_file_path: Path = Path("data/tweets.js")
 
@@ -41,6 +47,10 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env.lower() == "production"
+
+    @property
+    def site_url(self) -> str:
+        return (self.app_url or self.render_external_url or "http://localhost:3000").rstrip("/")
 
 
 settings = Settings()

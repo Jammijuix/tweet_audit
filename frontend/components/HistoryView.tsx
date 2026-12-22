@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Trash2 } from "lucide-react";
 import { apiJson, type ScanSummary } from "@/lib/api";
 import { formatTweetDate } from "@/lib/archivePreview";
 import { loadScanLink, type ScanLink } from "@/lib/scanLinks";
@@ -11,6 +12,8 @@ interface HistoryViewProps {
   isAuditing: boolean;
   /** Resolves to false when this browser no longer has the tweets. */
   onOpen: (link: ScanLink) => Promise<boolean>;
+  /** Removes the tweets those scans left in this browser. */
+  onDeleted: (scanIds: number[]) => Promise<void>;
 }
 
 function yearsOf(scan: ScanSummary): string {
@@ -18,9 +21,10 @@ function yearsOf(scan: ScanSummary): string {
   return start === end ? start : `${start}–${end}`;
 }
 
-export function HistoryView({ isAuditing, onOpen }: HistoryViewProps) {
+export function HistoryView({ isAuditing, onOpen, onDeleted }: HistoryViewProps) {
   const [scans, setScans] = useState<ScanSummary[] | null>(null);
   const [error, setError] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
   const [openingId, setOpeningId] = useState(0);
   const [missing, setMissing] = useState<{ id: number; reason: string } | null>(null);
 
@@ -44,6 +48,28 @@ export function HistoryView({ isAuditing, onOpen }: HistoryViewProps) {
     }
   };
 
+  /** Deletes one scan, or the whole history when no scan is given. */
+  const remove = async (scan?: ScanSummary) => {
+    const sure = window.confirm(
+      `Delete ${scan ? "this scan" : "your whole history"}? This cannot be undone. ` +
+        "The flagged tweets saved in this browser go too, unless another scan still needs them. " +
+        "Seeing them again means checking those tweets again. Nothing is deleted from X."
+    );
+    if (!sure) return;
+    setIsDeleting(true);
+    setError("");
+    try {
+      const path = scan ? `/api/scans/${scan.id}` : "/api/scans";
+      const { deleted } = await apiJson<{ deleted: number[] }>(path, "DELETE");
+      setScans((current) => current?.filter((item) => !deleted.includes(item.id)) ?? null);
+      await onDeleted(deleted);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   useEffect(() => {
     apiJson<{ scans: ScanSummary[] }>("/api/scans")
       .then((body) => setScans(body.scans))
@@ -52,15 +78,27 @@ export function HistoryView({ isAuditing, onOpen }: HistoryViewProps) {
 
   return (
     <section className="max-w-[760px] space-y-4">
-      <div className="space-y-1">
-        <h1 className="text-[22px] font-medium tracking-[-0.02em]">Your scans</h1>
-        <p className="text-[13px] text-[var(--text-secondary)]">
-          We save only these totals. The tweets themselves are in the browser you scanned with
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-[22px] font-medium tracking-[-0.02em]">Your scans</h1>
+          <p className="text-[13px] text-[var(--text-secondary)]">
+            We save only these totals. The tweets themselves are in the browser you scanned with
+          </p>
+        </div>
+        {scans && scans.length > 1 && (
+          <button
+            type="button"
+            disabled={isAuditing || isDeleting}
+            onClick={() => void remove()}
+            className={`${SECONDARY_BUTTON} shrink-0`}
+          >
+            Delete all
+          </button>
+        )}
       </div>
       {isAuditing && (
         <p role="status" className={`${CARD} px-4 py-3 text-[13px]`}>
-          A scan is running. You can open old results when it finishes or you pause it
+          A scan is running. You can open or delete old results when it finishes or you pause it
         </p>
       )}
       {error && <p role="alert" className="text-[13px] text-[var(--negative)]">{error}</p>}
@@ -99,18 +137,30 @@ export function HistoryView({ isAuditing, onOpen }: HistoryViewProps) {
                   {scan.flagged.toLocaleString()} flagged in total
                 </p>
               </div>
-              {link ? (
+              <div className="flex items-center gap-1 ml-auto">
+                {link ? (
+                  <button
+                    type="button"
+                    disabled={isAuditing || isDeleting || openingId !== 0}
+                    onClick={() => void open(scan, link)}
+                    className={SECONDARY_BUTTON}
+                  >
+                    {openingId === scan.id ? "Opening" : "See tweets"}
+                  </button>
+                ) : (
+                  <span className="text-xs text-[var(--text-muted)]">Tweets are on another device</span>
+                )}
                 <button
                   type="button"
-                  disabled={isAuditing || openingId !== 0}
-                  onClick={() => void open(scan, link)}
-                  className={SECONDARY_BUTTON}
+                  disabled={isAuditing || isDeleting}
+                  onClick={() => void remove(scan)}
+                  aria-label="Delete this scan"
+                  title="Delete this scan"
+                  className="h-10 w-10 rounded-[8px] text-[var(--text-muted)] hover:text-[var(--negative)] disabled:opacity-40 inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
                 >
-                  {openingId === scan.id ? "Opening" : "See tweets"}
+                  <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                 </button>
-              ) : (
-                <span className="text-xs text-[var(--text-muted)]">Tweets are on another device</span>
-              )}
+              </div>
               {missing?.id === scan.id && (
                 <p role="alert" className="w-full text-[13px] text-[var(--negative)]">
                   {missing.reason}

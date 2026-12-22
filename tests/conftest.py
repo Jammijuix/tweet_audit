@@ -11,9 +11,11 @@ from scr.config import settings
 @pytest.fixture(autouse=True)
 def _own_database(tmp_path, mocker):
     """Never touch the real database. Set TEST_DATABASE_URL to run the tests on Postgres."""
-    for name, value in {"invite_code": "", "user_tweet_limit": 0, "app_env": "development"}.items():
+    for name, value in {"invite_code": "", "user_tweet_limit": 0, "app_env": "development",
+                        "brevo_api_key": "", "email_from": "", "app_url": "", "render_external_url": ""}.items():
         mocker.patch.object(settings, name, value)
     accounts._failed_logins.clear()
+    accounts._reset_requests.clear()
     engine = db.connect(os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tmp_path}/test.db")
     db.Base.metadata.drop_all(engine)
     db.Base.metadata.create_all(engine)

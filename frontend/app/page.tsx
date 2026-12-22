@@ -13,6 +13,20 @@ export default function Page() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [note, setNote] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [resetToken, setResetToken] = useState("");
+
+  // A password email opens the site as /#reset=<secret>. Take the secret out of the address bar.
+  useEffect(() => {
+    const readToken = () => {
+      const token = /^#reset=([\w-]+)$/.exec(window.location.hash)?.[1];
+      if (!token) return;
+      window.history.replaceState(null, "", window.location.pathname);
+      setResetToken(token);
+    };
+    queueMicrotask(readToken);
+    window.addEventListener("hashchange", readToken);
+    return () => window.removeEventListener("hashchange", readToken);
+  }, []);
 
   useEffect(() => {
     let ignore = false;
@@ -45,6 +59,18 @@ export default function Page() {
     }
   }, []);
 
+  if (resetToken) {
+    return (
+      <AuthScreen
+        key={resetToken}
+        resetToken={resetToken}
+        onLogin={(user) => {
+          setMe(user);
+          setResetToken("");
+        }}
+      />
+    );
+  }
   if (me) {
     return <AuditWorkspace key={me.email} me={me} onChangeMe={setMe} onRefreshMe={refreshMe} />;
   }

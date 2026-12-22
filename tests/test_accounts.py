@@ -213,3 +213,107 @@ def test_pausing_returns_the_allowance_before_running_calls_end(sign_up, mocker)
     assert saved_tokens() == 0
     release.set()
     wait_until(lambda: saved_tokens() >= 200)  # calls already running are still counted
+
+
+def test_deleted_scans_leave_history_but_not_admin_totals(sign_up, fake_llm):
+    ada = sign_up(admin=True, about="Nurse")
+    for _ in range(3):
+        _audit(ada, _tweets(10))
+    bola = sign_up(email="bola@example.com")
+    _audit(bola, _tweets(5))
+    newest = ada.get("/api/scans").json()["scans"][0]["id"]
+
+    assert bola.delete(f"/api/scans/{newest}").status_code == 404  # not Bola's scan
+    assert ada.delete(f"/api/scans/{newest}").json() == {"deleted": [newest]}
+    assert ada.delete(f"/api/scans/{newest}").status_code == 404
+    assert len(ada.get("/api/scans").json()["scans"]) == 2
+    with db.session() as s:
+        assert s.get(db.Scan, newest).about == ""
+    assert len(ada.delete("/api/scans").json()["deleted"]) == 2
+    assert ada.get("/api/scans").json()["scans"] == []
+    assert len(bola.get("/api/scans").json()["scans"]) == 1
+    assert ada.get("/api/admin/overview").json()["totals"]["tweets"] == 35
+
+
+def test_older_databases_get_the_new_column():
+    engine = db.connect(str(db.session().get_bind().url.render_as_string(hide_password=False)))
+    with engine.begin() as s:
+        s.execute(text("ALTER TABLE scans DROP COLUMN deleted_at"))
+    db._add_missing_columns(engine)
+    db._add_missing_columns(engine)  # running again is harmless
+    assert "deleted_at" in {c["name"] for c in inspect(engine).get_columns("scans")}
+    engine.dispose()
+
+
+@pytest.fixture
+def emails(mocker):
+    """Pretend Brevo is set up and collect what would be sent."""
+    mocker.patch.object(settings, "brevo_api_key", "key")
+    mocker.patch.object(settings, "email_from", "owner@example.com")
+    mocker.patch.object(settings, "app_url", "https://tweets.example.com/")
+    sent = []
+    mocker.patch(
+        "scr.mailer.requests.post",
+        side_effect=lambda url, **kw: sent.append(kw["json"]) or mocker.Mock(ok=True),
+    )
+    return sent
+
+
+def _token_from(email):
+    assert "https://tweets.example.com/#reset=" in email["textContent"]
+    return email["textContent"].split("#reset=")[1].split()[0]
+
+
+def test_forgotten_password_can_be_reset_once(sign_up, emails):
+    old_device = sign_up()
+    visitor = TestClient(main.app)
+    assert visitor.post("/api/auth/forgot", json={"email": " Ada@example.com"}).json() == {"status": "ok"}
+    [email] = emails
+    assert email["to"] == [{"email": "ada@example.com"}]
+    token = _token_from(email)
+    with db.session() as s:
+        assert s.query(db.PasswordReset).one().token_hash != token  # only a hash is stored
+
+    assert visitor.post("/api/auth/reset", json={"token": token, "password": "short"}).status_code == 400
+    assert visitor.post("/api/auth/reset", json={"token": "guess", "password": "brand new one"}).status_code == 400
+    assert visitor.post("/api/auth/reset", json={"token": token, "password": "brand new one"}).status_code == 200
+    assert visitor.get("/api/me").json()["email"] == "ada@example.com"
+    assert old_device.get("/api/me").status_code == 401
+    assert visitor.post("/api/auth/reset", json={"token": token, "password": "another one"}).status_code == 400
+
+    login = {"email": "ada@example.com", "password": "correct horse"}
+    assert visitor.post("/api/auth/login", json=login).status_code == 401
+    assert visitor.post("/api/auth/login", json={**login, "password": "brand new one"}).status_code == 200
+
+
+def test_reset_links_expire(sign_up, emails):
+    sign_up()
+    client = TestClient(main.app)
+    client.post("/api/auth/forgot", json={"email": "ada@example.com"})
+    with db.session() as s:
+        s.query(db.PasswordReset).update({"expires_at": db.utcnow()})
+        s.commit()
+    reply = client.post("/api/auth/reset", json={"token": _token_from(emails[0]), "password": "brand new one"})
+    assert reply.status_code == 400
+
+
+def test_forgot_password_hides_who_has_an_account_and_limits_emails(sign_up, emails):
+    sign_up()
+    client = TestClient(main.app)
+    assert client.post("/api/auth/forgot", json={"email": "nobody@example.com"}).json() == {"status": "ok"}
+    assert emails == []
+    for _ in range(5):
+        assert client.post("/api/auth/forgot", json={"email": "ada@example.com"}).json() == {"status": "ok"}
+    assert len(emails) == 3
+
+
+def test_reset_link_is_only_logged_on_a_local_computer(sign_up, mocker, caplog):
+    sign_up()
+    client = TestClient(main.app)
+    client.post("/api/auth/forgot", json={"email": "ada@example.com"})
+    assert "http://localhost:3000/#reset=" in caplog.text
+    caplog.clear()
+    mocker.patch.object(settings, "app_env", "production")
+    assert client.get("/api/auth/options").json()["reset_available"] is False
+    assert client.post("/api/auth/forgot", json={"email": "ada@example.com"}).status_code == 503
+    assert "#reset=" not in caplog.text

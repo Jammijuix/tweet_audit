@@ -106,8 +106,40 @@ def start_scan(form: NewScan, user: User = Depends(current_user)):
 @router.get("/scans")
 def list_scans(user: User = Depends(current_user)):
     with session() as db:
-        scans = db.scalars(select(Scan).where(Scan.user_id == user.id).order_by(Scan.id.desc()).limit(50)).all()
+        scans = db.scalars(
+            select(Scan)
+            .where(Scan.user_id == user.id, Scan.deleted_at.is_(None))
+            .order_by(Scan.id.desc())
+            .limit(50)
+        ).all()
     return {"scans": [_scan_payload(s) for s in scans]}
+
+
+def _delete_scans(user: User, *conditions) -> dict:
+    """Hide scans from the user's history and wipe their details, keeping only the usage totals."""
+    with session() as db:
+        ids = db.scalars(
+            update(Scan)
+            .where(Scan.user_id == user.id, Scan.deleted_at.is_(None), *conditions)
+            .values(deleted_at=utcnow(), about="", range_start="", range_end="")
+            .returning(Scan.id)
+            .execution_options(synchronize_session=False)
+        ).all()
+        db.commit()
+    return {"deleted": sorted(ids)}
+
+
+@router.delete("/scans/{scan_id}")
+def delete_scan(scan_id: int, user: User = Depends(current_user)):
+    result = _delete_scans(user, Scan.id == scan_id)
+    if not result["deleted"]:
+        raise HTTPException(status_code=404, detail="That scan was not found.")
+    return result
+
+
+@router.delete("/scans")
+def delete_all_scans(user: User = Depends(current_user)):
+    return _delete_scans(user)
 
 
 _TOTALS = {

@@ -195,6 +195,8 @@ python -m scr.make_admin you@example.com
 2. Push this repository to GitHub.
 3. In [Render](https://render.com), choose **New > Blueprint** and pick the repository.
 4. Fill in `DATABASE_URL`, `OPENAI_API_KEY` and an `INVITE_CODE` to share with testers.
+5. For "Forgot password" emails, make a free [Brevo](https://www.brevo.com) account, verify a sender address, and fill in
+   `BREVO_API_KEY` and `EMAIL_FROM`.
 
 The free plan sleeps after 15 minutes without visitors, and the next visit takes about a minute to load.
 

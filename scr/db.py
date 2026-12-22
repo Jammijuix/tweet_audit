@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import DateTime, Float, ForeignKey, String, create_engine
+from sqlalchemy import DateTime, Float, ForeignKey, String, create_engine, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
@@ -47,6 +47,14 @@ class LoginSession(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class PasswordReset(Base):
+    __tablename__ = "password_resets"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Scan(Base):
     """Totals of one scan. The flagged tweets themselves stay in the user's browser."""
 
@@ -69,6 +77,8 @@ class Scan(Base):
     output_tokens: Mapped[int] = mapped_column(default=0)
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)  # models without a known price add 0
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    # Hidden from the user's history. The row stays so the admin totals remain right.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
 
 _engine: Engine | None = None
@@ -88,12 +98,21 @@ def _database_url() -> str:
     return f"sqlite:///{LOCAL_DATABASE}"
 
 
+def _add_missing_columns(engine: Engine) -> None:
+    """create_all only makes new tables, so add columns that older databases lack."""
+    if "deleted_at" not in {column["name"] for column in inspect(engine).get_columns("scans")}:
+        kind = Scan.__table__.c.deleted_at.type.compile(engine.dialect)
+        with engine.begin() as db:
+            db.execute(text(f"ALTER TABLE scans ADD COLUMN deleted_at {kind}"))
+
+
 def connect(url: str | None = None) -> Engine:
     """Open the database and create any missing tables."""
     global _engine
     # Free Postgres plans sleep when idle, so check a connection before reusing it.
     _engine = create_engine(url or _database_url(), pool_pre_ping=True, pool_recycle=280)
     Base.metadata.create_all(_engine)
+    _add_missing_columns(_engine)
     return _engine
 
 
