@@ -2,7 +2,7 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
-    # Provider selection: gemini | groq | grok | openrouter | openai | ollama
+    # Provider selection: gemini | groq | grok | openrouter | openai | anthropic | ollama
     llm_provider: str = "gemini"
     llm_api_key: str = ""
     llm_model: str = ""
@@ -16,11 +16,12 @@ class Settings(BaseSettings):
 
     # Provider-specific API keys (loaded from .env or environment)
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     groq_api_key: str = ""
     xai_api_key: str = ""
     openrouter_api_key: str = ""
     openai_api_key: str = ""
+    anthropic_api_key: str = ""
 
     # Default file path for CLI runner
     archive_file_path: Path = Path("data/tweets.js")

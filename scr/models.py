@@ -1,5 +1,5 @@
 from pydantic import BaseModel, field_validator, computed_field, Field
-from typing import Optional
+from typing import Literal, Optional
 from datetime import datetime
 import html
 from typing import Optional
@@ -70,6 +70,8 @@ class BatchTweetInput(BaseModel):
     id: str
     full_text: str
     created_at: str = ""
+    # "friend" = someone the user replies to often, "reply" = anyone else, "" = own post
+    context: Literal["", "reply", "friend"] = ""
 
 
 class BatchAuditItem(BaseModel):
@@ -93,6 +95,18 @@ class BatchAuditItem(BaseModel):
 
 class BatchAuditResponse(BaseModel):
     items: list[BatchAuditItem]
+
+
+class FlaggedItem(BaseModel):
+    id: str
+    starts: str
+    confidence: float
+    category: str
+    reason: str
+
+
+class FlaggedOnlyResponse(BaseModel):
+    flagged: list[FlaggedItem]
 
 
 class BatchAuditRequest(BaseModel):

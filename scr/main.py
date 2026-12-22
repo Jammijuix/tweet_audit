@@ -21,6 +21,7 @@ from scr.evaluator import (
 from scr.models import BatchAuditRequest
 from scr.persona import AUDIT_PERSONAS
 from scr.throttle import RunControl
+from scr.tweet_text import compact_text
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -108,17 +109,40 @@ def _flagged_payload(tweets, results_by_id, username: str) -> list[dict]:
     return flagged
 
 
-def _batch_event(tweets, results_by_id, username: str) -> dict:
-    failed = {tid: r for tid, r in results_by_id.items() if r.category in ERROR_CATEGORIES}
+def _batch_event(batch, results_by_id, groups, username: str) -> dict:
+    """Build one stream line, copying each result to every tweet with the same text."""
+    audited_ids, flagged, failed_count, error = [], [], 0, None
+    for tweet in batch:
+        same_text = groups[str(tweet.id)]
+        result = results_by_id[str(tweet.id)]
+        if result.category in ERROR_CATEGORIES:
+            failed_count += len(same_text)
+            error = result.reason
+            continue
+        audited_ids += [str(t.id) for t in same_text]
+        flagged += _flagged_payload(same_text, {str(t.id): result for t in same_text}, username)
     event = {
         "type": "batch",
-        "audited_ids": [str(t.id) for t in tweets if str(t.id) not in failed],
-        "failed_count": len(failed),
-        "flagged_tweets": _flagged_payload(tweets, results_by_id, username),
+        "audited_ids": audited_ids,
+        "failed_count": failed_count,
+        "flagged_tweets": flagged,
     }
-    if failed:
-        event["error"] = next(iter(failed.values())).reason
+    if error:
+        event["error"] = error
     return event
+
+
+def _group_same_text(tweets) -> tuple[list[str], dict[str, list]]:
+    """Return (IDs with nothing to judge, {first tweet's ID: all tweets with that text})."""
+    nothing_to_judge = []
+    by_text: dict[tuple[str, str], list] = {}
+    for tweet in tweets:
+        text = compact_text(tweet.full_text, tweet.context)
+        if text:
+            by_text.setdefault((tweet.context, text), []).append(tweet)
+        else:
+            nothing_to_judge.append(str(tweet.id))
+    return nothing_to_judge, {str(group[0].id): group for group in by_text.values()}
 
 
 @app.post("/api/audit/stream")
@@ -144,8 +168,9 @@ async def audit_tweets_stream(payload: BatchAuditRequest):
 
     username = payload.username.lstrip("@").strip() or "i/web"
     concurrency, batch_size, tokens_per_minute = resolve_run_limits(provider)
-    tweets = payload.tweets
-    batches = iter([tweets[i : i + batch_size] for i in range(0, len(tweets), batch_size)])
+    nothing_to_judge, groups = _group_same_text(payload.tweets)
+    unique = [group[0] for group in groups.values()]
+    batches = iter([unique[i : i + batch_size] for i in range(0, len(unique), batch_size)])
 
     async def events():
         loop = asyncio.get_running_loop()
@@ -155,6 +180,7 @@ async def audit_tweets_stream(payload: BatchAuditRequest):
         running: dict[asyncio.Future, list] = {}
         allowed = min(INITIAL_CONCURRENCY, concurrency)
         failures_in_a_row = 0
+        slowdowns_seen = 0
 
         def start_batches():
             while len(running) < allowed and (batch := next(batches, None)) is not None:
@@ -165,19 +191,23 @@ async def audit_tweets_stream(payload: BatchAuditRequest):
                 running[future] = batch
 
         try:
+            if nothing_to_judge:
+                yield json.dumps(
+                    {"type": "batch", "audited_ids": nothing_to_judge, "failed_count": 0, "flagged_tweets": []}
+                ) + "\n"
             start_batches()
             while running:
                 done, _ = await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
                 for future in done:
                     batch = running.pop(future)
                     try:
-                        event = _batch_event(batch, future.result(), username)
+                        event = _batch_event(batch, future.result(), groups, username)
                     except Exception as exc:
                         logger.error(f"Audit batch failed: {exc}")
                         event = {
                             "type": "batch",
                             "audited_ids": [],
-                            "failed_count": len(batch),
+                            "failed_count": sum(len(groups[str(t.id)]) for t in batch),
                             "flagged_tweets": [],
                             "error": str(exc),
                         }
@@ -185,17 +215,22 @@ async def audit_tweets_stream(payload: BatchAuditRequest):
 
                     if event["audited_ids"]:
                         failures_in_a_row = 0
-                        allowed = min(allowed + 1, concurrency)  # ramp up gradually
+                        allowed = min(allowed + 1, concurrency)  # speed up gradually
                     else:
                         failures_in_a_row += 1
                     if failures_in_a_row >= MAX_CONSECUTIVE_FAILURES:
                         yield json.dumps({"type": "fatal", "error": event["error"]}) + "\n"
                         return
+                if control.slowdowns > slowdowns_seen:
+                    slowdowns_seen = control.slowdowns
+                    allowed = max(1, len(running) // 2)  # the provider pushed back
                 start_batches()
             yield json.dumps({"type": "done"}) + "\n"
         finally:
             # Also runs when the browser disconnects, so no further calls are paid for.
             control.cancelled.set()
+            # Kept on the server only; a future admin dashboard can store it per user.
+            logger.info("Audit usage: provider=%s model=%s %s", provider, resolve_model(provider), control.usage())
             pool.shutdown(wait=False, cancel_futures=True)
 
     return StreamingResponse(events(), media_type="application/x-ndjson")

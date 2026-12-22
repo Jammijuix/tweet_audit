@@ -58,12 +58,16 @@ export const PERSONAS: PersonaOption[] = [
   },
 ];
 
+export type TweetContext = "" | "reply" | "friend";
+
 export interface ParsedTweet {
   id: string;
   full_text: string;
   created_at: string;
   timestampMs: number;
   isReply: boolean;
+  /** Who the post talks to, so the model can tell banter from hostility. */
+  context: TweetContext;
 }
 
 export interface FlaggedTweet {

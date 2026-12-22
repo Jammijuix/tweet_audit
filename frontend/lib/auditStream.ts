@@ -33,7 +33,12 @@ export async function streamAudit({
     body: JSON.stringify({
       persona,
       username,
-      tweets: tweets.map((t) => ({ id: t.id, full_text: t.full_text, created_at: t.created_at })),
+      tweets: tweets.map((t) => ({
+        id: t.id,
+        full_text: t.full_text,
+        created_at: t.created_at,
+        context: t.context,
+      })),
     }),
   });
   if (!response.ok || !response.body) throw new Error(await readErrorDetail(response));

@@ -8,6 +8,7 @@ interface RawArchiveTweet {
   text?: string;
   created_at?: string;
   in_reply_to_status_id_str?: string | null;
+  in_reply_to_screen_name?: string | null;
 }
 
 interface RawArchiveEntry {
@@ -92,6 +93,9 @@ function parseTweetScriptText(rawContent: string, fileName: string): Array<RawAr
   return parsed as Array<RawArchiveEntry & RawArchiveTweet>;
 }
 
+// Replying to someone this often suggests they know each other.
+const FRIEND_REPLY_COUNT = 5;
+
 function normalizeAndCollectTweets(
   chunks: Array<{ name: string; content: string }>,
   sourceName: string,
@@ -99,6 +103,8 @@ function normalizeAndCollectTweets(
 ): LoadedSessionArchive {
   const seenIds = new Set<string>();
   const originalTweets: ParsedTweet[] = [];
+  const replyTargets: Array<{ tweet: ParsedTweet; handle: string }> = [];
+  const repliesByHandle = new Map<string, number>();
   let totalEntries = 0;
   let retweetCount = 0;
   let replyCount = 0;
@@ -138,14 +144,26 @@ function normalizeAndCollectTweets(
       const isReply = Boolean(raw.in_reply_to_status_id_str);
       if (isReply) replyCount += 1;
 
-      originalTweets.push({
+      const tweet: ParsedTweet = {
         id,
         full_text: text,
         created_at: timestampMs > 0 ? new Date(timestampMs).toISOString() : String(raw.created_at ?? ""),
         timestampMs,
         isReply,
-      });
+        context: isReply ? "reply" : "",
+      };
+      originalTweets.push(tweet);
+
+      const handle = raw.in_reply_to_screen_name?.toLowerCase();
+      if (isReply && handle) {
+        replyTargets.push({ tweet, handle });
+        repliesByHandle.set(handle, (repliesByHandle.get(handle) ?? 0) + 1);
+      }
     }
+  }
+
+  for (const { tweet, handle } of replyTargets) {
+    if ((repliesByHandle.get(handle) ?? 0) >= FRIEND_REPLY_COUNT) tweet.context = "friend";
   }
 
   // Sort oldest-first so "First 5 years" audits chronologically from earliest post onward
