@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartColumn, History, Monitor, Moon, ScanSearch, Sun, UserRound } from "lucide-react";
+import { ChartColumn, History, Monitor, Moon, PanelLeftClose, PanelLeftOpen, ScanSearch, Sun, UserRound } from "lucide-react";
 import type { ThemeMode } from "@/lib/types";
 import { Logo } from "./Logo";
 
@@ -10,6 +10,8 @@ interface HeaderBarProps {
   view: View;
   isAdmin: boolean;
   themeMode: ThemeMode;
+  isPanelOpen: boolean;
+  onTogglePanel: () => void;
   onChangeView: (view: View) => void;
   onChangeTheme: (mode: ThemeMode) => void;
 }
@@ -27,15 +29,39 @@ const THEMES: Record<ThemeMode, { next: ThemeMode; label: string; icon: typeof S
   system: { next: "light", label: "System theme", icon: Monitor },
 };
 
-export function HeaderBar({ view, isAdmin, themeMode, onChangeView, onChangeTheme }: HeaderBarProps) {
+export function HeaderBar({
+  view,
+  isAdmin,
+  themeMode,
+  isPanelOpen,
+  onTogglePanel,
+  onChangeView,
+  onChangeTheme,
+}: HeaderBarProps) {
+  const PanelIcon = isPanelOpen ? PanelLeftClose : PanelLeftOpen;
+  const panelLabel = isPanelOpen ? "Hide side panel" : "Show side panel";
   const theme = THEMES[themeMode];
   return (
     <header className="h-14 border-b border-[var(--hairline)] bg-[var(--surface-deep)]/90 backdrop-blur-sm sticky top-0 z-20">
       <div className="max-w-[1200px] mx-auto px-3 sm:px-5 h-full flex items-center justify-between gap-2">
-        {/* Phones need the room for the buttons */}
-        <span className="hidden sm:block">
-          <Logo />
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onTogglePanel}
+            title={panelLabel}
+            aria-label={panelLabel}
+            aria-expanded={isPanelOpen}
+            className={`h-10 w-10 rounded-[8px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] inline-flex items-center justify-center transition-colors duration-150 cursor-pointer shrink-0 ${
+              view === "audit" ? "" : "invisible"
+            }`}
+          >
+            <PanelIcon className="h-4 w-4" strokeWidth={1.5} />
+          </button>
+          {/* Phones need the room for the buttons */}
+          <span className="hidden sm:block">
+            <Logo />
+          </span>
+        </div>
         <nav aria-label="Main" className="flex items-center gap-0.5 sm:gap-1">
           {VIEWS.filter((item) => item.id !== "admin" || isAdmin).map(({ id, label, icon: Icon }) => (
             <button

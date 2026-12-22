@@ -54,7 +54,8 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
   const [view, setView] = useState<View>("audit");
   // Results opened from history, without loading the archive again.
   const [openedArchiveKey, setOpenedArchiveKey] = useState<string>("");
-  const [showSetup, setShowSetup] = useState<boolean>(true); // phones hide the form during a scan
+  const [showSetup, setShowSetup] = useState<boolean>(true); // shrinks to one line once a scan starts
+  const [isPanelOpen, setIsPanelOpen] = useState<boolean>(true);
   const [themeMode, setThemeMode] = useState<ThemeMode>("system");
 
   const [archiveSummary, setArchiveSummary] = useState<ArchiveSummary | null>(null);
@@ -283,6 +284,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     try {
       const loaded = await loadArchiveFromFiles(files, (msg) => setExtractingStatus(msg));
       setArchiveSummary(loaded.summary);
+      setShowSetup(true);
       setOriginalTweets(loaded.originalTweets);
       setStartDate(loaded.summary.earliestDateIso ?? "");
       setEndDate(loaded.summary.latestDateIso ?? "");
@@ -538,12 +540,55 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     me.tweets_left !== null &&
     me.tweets_left < Math.min(sampleLimit || Infinity, remainingTweetsToAudit.length);
 
+  const scanButtons = isAuditing ? (
+              <div className="flex gap-2">
+                <button type="button" onClick={handlePause} className={`${SECONDARY_BUTTON} flex-1`}>
+                  <Pause className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Pause
+                </button>
+                <button type="button" onClick={handleStop} className={SECONDARY_BUTTON}>
+                  <Square className="h-3 w-3 fill-current" strokeWidth={1.5} />
+                  Stop
+                </button>
+              </div>
+            ) : isPaused ? (
+              <div className="flex gap-2">
+                <button type="button" onClick={handleResume} className={`${PRIMARY_BUTTON} flex-1`}>
+                  <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                  Resume ({(targetCount - auditedCount).toLocaleString()})
+                </button>
+                <button type="button" onClick={handleStartAudit} className={SECONDARY_BUTTON}>
+                  Restart
+                </button>
+              </div>
+            ) : (
+                              <button
+                  type="button"
+                  onClick={handleStartAudit}
+                  disabled={!archiveSummary || plannedCount === 0}
+                  className={`${PRIMARY_BUTTON} w-full`}
+                >
+                  {extractingStatus ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+                  ) : (
+                    <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
+                  )}
+                  {!archiveSummary
+                    ? "Check my tweets"
+                    : plannedCount === 0 && hasRun
+                      ? "Every tweet is checked"
+                      : `Check ${plannedCount.toLocaleString()} tweets`}
+                </button>
+            );
+
   return (
     <div className="min-h-dvh flex flex-col">
       <HeaderBar
         view={view}
         isAdmin={me.is_admin}
         themeMode={themeMode}
+        isPanelOpen={isPanelOpen}
+        onTogglePanel={() => setIsPanelOpen((open) => !open)}
         onChangeView={setView}
         onChangeTheme={handleChangeTheme}
       />
@@ -555,23 +600,11 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
 
         {/* Stays mounted so a running audit survives a look at another page */}
         <div
-          className={`grid-cols-1 gap-4 lg:gap-6 items-start lg:grid-cols-[300px_minmax(0,1fr)] ${
-            view === "audit" ? "grid" : "hidden"
+          className={`grid-cols-1 gap-4 lg:gap-6 items-start ${view === "audit" ? "grid" : "hidden"} ${
+            isPanelOpen ? "lg:grid-cols-[300px_minmax(0,1fr)]" : ""
           }`}
         >
-          <aside className="space-y-3 lg:sticky lg:top-[72px]">
-            {hasRun && (
-              <button
-                type="button"
-                onClick={() => setShowSetup((open) => !open)}
-                aria-expanded={showSetup}
-                className={`${SECONDARY_BUTTON} w-full lg:hidden`}
-              >
-                {showSetup ? "Hide scan settings" : "Scan settings"}
-              </button>
-            )}
-
-            <div className={`space-y-3 lg:block ${showSetup || !hasRun ? "" : "hidden"}`}>
+          <aside className={`space-y-3 lg:sticky lg:top-[72px] ${isPanelOpen ? "" : "hidden"}`}>
               <UploadDropzone
                 summary={archiveSummary}
                 extractingStatus={extractingStatus}
@@ -581,6 +614,8 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
                 onClearFile={handleClearSession}
               />
               <AuditConfigPanel
+                open={showSetup}
+                onToggleOpen={() => setShowSetup((open) => !open)}
                 about={me.about}
                 onEditProfile={() => setView("profile")}
                 selectedPersona={selectedPersona}
@@ -606,50 +641,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
                 onChangeUsername={handleChangeUsername}
                 disabled={isAuditing}
               />
-            </div>
-
-            {isAuditing ? (
-              <div className="flex gap-2">
-                <button type="button" onClick={handlePause} className={`${SECONDARY_BUTTON} flex-1`}>
-                  <Pause className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  Pause
-                </button>
-                <button type="button" onClick={handleStop} className={SECONDARY_BUTTON}>
-                  <Square className="h-3 w-3 fill-current" strokeWidth={1.5} />
-                  Stop
-                </button>
-              </div>
-            ) : isPaused ? (
-              <div className="flex gap-2">
-                <button type="button" onClick={handleResume} className={`${PRIMARY_BUTTON} flex-1`}>
-                  <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
-                  Resume ({(targetCount - auditedCount).toLocaleString()})
-                </button>
-                <button type="button" onClick={handleStartAudit} className={SECONDARY_BUTTON}>
-                  Restart
-                </button>
-              </div>
-            ) : (
-              (showSetup || !hasRun || Boolean(archiveSummary)) && (
-                <button
-                  type="button"
-                  onClick={handleStartAudit}
-                  disabled={!archiveSummary || plannedCount === 0}
-                  className={`${PRIMARY_BUTTON} w-full`}
-                >
-                  {extractingStatus ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
-                  ) : (
-                    <Play className="h-3.5 w-3.5 fill-current" strokeWidth={1.5} />
-                  )}
-                  {!archiveSummary
-                    ? "Check my tweets"
-                    : plannedCount === 0 && hasRun
-                      ? "Every tweet is checked"
-                      : `Check ${plannedCount.toLocaleString()} tweets`}
-                </button>
-              )
-            )}
+            {scanButtons}
             {limitedByAllowance && !isAuditing && (
               <p className="text-xs text-[var(--text-secondary)]">
                 You have {me.tweets_left?.toLocaleString()} tweets left in your test allowance
@@ -657,7 +649,9 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
             )}
           </aside>
 
-          <main className="min-w-0 space-y-4">
+          <main className={`min-w-0 space-y-4 ${isPanelOpen ? "" : "w-full max-w-[860px] mx-auto"}`}>
+            {/* With the panel hidden, a running scan can still be paused */}
+            {!isPanelOpen && (isAuditing || isPaused) && <div className="sm:max-w-[320px]">{scanButtons}</div>}
             {apiError && (
               <div
                 role="alert"

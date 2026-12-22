@@ -1,12 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { addYearsIso } from "@/lib/archivePreview";
 import { MAX_WINDOW_YEARS, PERSONAS, type PersonaId } from "@/lib/types";
 import { CARD, INPUT } from "@/lib/ui";
 import { Field } from "./AuthScreen";
+import { Collapse } from "./Collapse";
 
 interface AuditConfigPanelProps {
+  open: boolean;
+  onToggleOpen: () => void;
   about: string;
   onEditProfile: () => void;
   selectedPersona: PersonaId;
@@ -35,6 +39,8 @@ const CHECKBOX = "h-4 w-4 accent-[var(--accent-fill)]";
 const LINK_BUTTON = "underline underline-offset-4 hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer";
 
 export function AuditConfigPanel({
+  open,
+  onToggleOpen,
   about,
   onEditProfile,
   selectedPersona,
@@ -83,7 +89,28 @@ export function AuditConfigPanel({
     }`;
 
   return (
-    <div className={`${CARD} p-3.5 space-y-4`}>
+    <div className={CARD}>
+      <button
+        type="button"
+        onClick={onToggleOpen}
+        aria-expanded={open}
+        className="w-full h-11 px-3.5 flex items-center gap-2 text-left text-[13px] cursor-pointer"
+      >
+        <span className="flex-1 truncate">
+          <span className="font-medium">{open ? "Scan settings" : persona.label}</span>
+          {!open && startDate && (
+            <span className="text-[var(--text-muted)] tabular-nums">
+              {` · ${startDate.slice(0, 4)}–${endDate.slice(0, 4)}`}
+            </span>
+          )}
+        </span>
+        <ChevronDown
+          className={`h-4 w-4 text-[var(--text-muted)] shrink-0 transition-transform duration-300 ${open ? "rotate-180" : ""}`}
+          strokeWidth={1.5}
+        />
+      </button>
+      <Collapse open={open}>
+        <div className="px-3.5 pb-3.5 pt-1 space-y-4">
       <div className="space-y-1.5">
         <Field label="Check my tweets for" hint={persona.tagline}>
           <select
@@ -224,6 +251,8 @@ export function AuditConfigPanel({
           </div>
         )}
       </div>
+        </div>
+      </Collapse>
     </div>
   );
 }

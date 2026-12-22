@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { Upload, FileArchive, X, AlertCircle, Loader2 } from "lucide-react";
-import { formatFileSize } from "@/lib/archivePreview";
+import { Upload, AlertCircle, Loader2 } from "lucide-react";
 import type { ArchiveSummary } from "@/lib/types";
+import { ArchiveCard } from "./ArchiveCard";
 
 interface UploadDropzoneProps {
   summary: ArchiveSummary | null;
@@ -41,10 +41,6 @@ export function UploadDropzone({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-[13px] font-medium text-[var(--text-primary)]">Archive</h2>
-      </div>
-
       {extractingStatus ? (
         <div className="rounded-[12px] border border-[var(--hairline)] bg-[var(--surface-card)] p-5 text-center space-y-2">
           <Loader2 className="h-4 w-4 text-[var(--text-secondary)] animate-spin mx-auto" strokeWidth={1.5} />
@@ -90,59 +86,7 @@ export function UploadDropzone({
           </p>
         </div>
       ) : (
-        <div className="rounded-[12px] border border-[var(--hairline)] bg-[var(--surface-card)] p-4 space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <FileArchive className="h-4 w-4 text-[var(--text-secondary)] shrink-0 mt-0.5" strokeWidth={1.5} />
-              <div className="min-w-0">
-                <p className="text-[13px] font-medium text-[var(--text-primary)] truncate">
-                  {summary.sourceName}
-                </p>
-                <p className="text-xs font-mono text-[var(--text-muted)] tabular-nums mt-0.5">
-                  {formatFileSize(summary.sourceSizeBytes)}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onClearFile}
-              disabled={disabled}
-              aria-label="Replace archive"
-              className="h-7 w-7 rounded-[6px] hover:bg-[var(--surface-raised)] text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center justify-center disabled:opacity-40 transition-colors duration-150 cursor-pointer shrink-0"
-            >
-              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2 pt-3 border-t border-[var(--hairline)] text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[var(--text-muted)]">Posts</span>
-              <span className="font-mono text-[var(--text-primary)] tabular-nums">
-                {summary.originalCount.toLocaleString()}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[var(--text-muted)]">Retweets</span>
-              <span className="font-mono text-[var(--text-secondary)] tabular-nums">
-                {summary.retweetCount.toLocaleString()}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[var(--text-muted)]">Replies</span>
-              <span className="font-mono text-[var(--text-secondary)] tabular-nums">
-                {summary.replyCount.toLocaleString()}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[var(--text-muted)]">Years</span>
-              <span className="font-mono text-[var(--text-primary)] tabular-nums">
-                {summary.earliestDateIso && summary.latestDateIso
-                  ? `${summary.earliestDateIso.slice(0, 4)}–${summary.latestDateIso.slice(0, 4)}`
-                  : "—"}
-              </span>
-            </div>
-          </div>
-        </div>
+        <ArchiveCard key={summary.archiveKey} summary={summary} disabled={disabled} onClear={onClearFile} />
       )}
 
       {error && (

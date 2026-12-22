@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Download, ExternalLink, Search, Undo2 } from "lucide-react";
+import { Check, Download, ExternalLink, FileText, Search, Undo2 } from "lucide-react";
 import { formatTweetDate } from "@/lib/archivePreview";
 import { categoryOf, categoryStyle, priorityOf } from "@/lib/categories";
-import type { FlaggedTweet, PersonaId, Priority, SortOption } from "@/lib/types";
+import { downloadCsv, downloadReport } from "@/lib/exports";
+import { PERSONAS, type FlaggedTweet, type PersonaId, type Priority, type SortOption } from "@/lib/types";
 import { CARD, INPUT, SECONDARY_BUTTON } from "@/lib/ui";
 
 interface ResultsDashboardProps {
@@ -19,21 +20,6 @@ interface ResultsDashboardProps {
   onToggleDeleted: (id: string) => void;
   onToggleKeep: (id: string) => void;
   statusNote?: string;
-}
-
-function downloadCsvFile(filename: string, headers: string[], rows: Array<Array<string | number>>) {
-  const csvEscape = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
-  const csvLines = [headers.join(","), ...rows.map((row) => row.map(csvEscape).join(","))];
-  const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-
-  const link = document.createElement("a");
-  link.href = url;
-  link.setAttribute("download", filename);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
 }
 
 const PAGE_SIZE = 20;
@@ -108,25 +94,23 @@ export function ResultsDashboard({
   const pendingCount = tweets.length - byTab.handled.length;
   const progress = totalTarget > 0 ? Math.min(1, totalAudited / totalTarget) : 0;
 
-  const handleDownload = () => {
-    downloadCsvFile(
-      `tweet_audit_${selectedPersona}.csv`,
-      ["tweet_url", "priority", "category", "reason", "tweet_text", "created_at", "status"],
-      [...byTab.high, ...byTab.medium, ...byTab.low, ...byTab.handled].map((t) => [
-        t.tweet_url,
-        priorityOf(t),
-        categoryStyle(categoryOf(t)).label,
-        t.reason,
-        t.text,
-        t.created_at,
-        deletedIds.has(t.id) ? "deleted" : keptIds.has(t.id) ? "kept" : "pending",
-      ])
-    );
-  };
+  const toDelete = [...byTab.high, ...byTab.medium, ...byTab.low];
+  const handleReport = () =>
+    downloadReport(selectedPersona, PERSONAS.find((p) => p.id === selectedPersona)?.label ?? selectedPersona, [
+      { title: "Delete first", color: "#dc2626", tweets: byTab.high },
+      { title: "Review", color: "#f97316", tweets: byTab.medium },
+      { title: "Optional", color: "#facc15", tweets: byTab.low },
+      { title: "Already deleted", color: "#16a34a", tweets: tweets.filter((t) => deletedIds.has(t.id)) },
+      {
+        title: "Kept",
+        color: "#737373",
+        tweets: tweets.filter((t) => keptIds.has(t.id) && !deletedIds.has(t.id)),
+      },
+    ]);
 
   return (
     <div className="space-y-4">
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-[22px] leading-tight font-medium tracking-[-0.02em]">Flagged tweets</h1>
           <p className="text-[13px] text-[var(--text-secondary)] tabular-nums mt-0.5">
@@ -140,10 +124,27 @@ export function ResultsDashboard({
           </p>
         </div>
         {tweets.length > 0 && (
-          <button type="button" onClick={handleDownload} className={`${SECONDARY_BUTTON} shrink-0`}>
-            <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
-            Export
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              title="The tweets you still need to delete, for Excel or Google Sheets"
+              disabled={toDelete.length === 0}
+              onClick={() => downloadCsv(selectedPersona, toDelete)}
+              className={SECONDARY_BUTTON}
+            >
+              <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+              CSV
+            </button>
+            <button
+              type="button"
+              title="Every flagged tweet on one page, with a link to delete each one"
+              onClick={handleReport}
+              className={SECONDARY_BUTTON}
+            >
+              <FileText className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Full report
+            </button>
+          </div>
         )}
       </div>
 
