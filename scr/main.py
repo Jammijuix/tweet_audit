@@ -1,11 +1,18 @@
 import asyncio
 import json
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from contextlib import asynccontextmanager
+from pathlib import Path
 
+from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+from scr import accounts, activity, db
+from scr.accounts import admin_user, current_user
 from scr.config import settings
 from scr.parser import parse_archive_bytes
 from scr.evaluator import (
@@ -20,13 +27,27 @@ from scr.evaluator import (
 )
 from scr.models import BatchAuditRequest
 from scr.persona import AUDIT_PERSONAS
-from scr.throttle import RunControl
+from scr.throttle import RunControl, SharedLimits
 from scr.tweet_text import compact_text
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="TweetAudit App")
+# The built website, served by this same app when hosted so login cookies work on every phone.
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend" / "out"
+SERVE_FRONTEND = settings.is_production and FRONTEND_DIR.is_dir()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    await asyncio.to_thread(db.connect)
+    yield
+
+
+app = FastAPI(title="TweetAudit App", lifespan=lifespan)
+app.include_router(accounts.router)
+app.include_router(activity.router)
+shared_limits = SharedLimits()
 
 #allowed Next.js to communicate with backend
 
@@ -43,6 +64,8 @@ app.add_middleware(
 
 @app.get("/")
 async def root():
+    if SERVE_FRONTEND:
+        return FileResponse(FRONTEND_DIR / "index.html")
     default_provider = normalize_provider()
     configured_providers = [
         key for key in PROVIDER_DEFAULTS if is_provider_configured(key)
@@ -55,6 +78,11 @@ async def root():
         "configured_providers": configured_providers,
         "gemini_configured": is_provider_configured("gemini"),
     }
+
+
+@app.get("/api/health")
+async def health():
+    return {"status": "online"}
 
 
 @app.get("/api/providers")
@@ -102,6 +130,7 @@ def _flagged_payload(tweets, results_by_id, username: str) -> list[dict]:
                     "created_at": tweet.created_at,
                     "category": res.category,
                     "confidence": res.confidence,
+                    "priority": res.priority,
                     "reason": res.reason,
                     "tweet_url": f"https://x.com/{username}/status/{tweet.id}",
                 }
@@ -146,7 +175,7 @@ def _group_same_text(tweets) -> tuple[list[str], dict[str, list]]:
 
 
 @app.post("/api/audit/stream")
-async def audit_tweets_stream(payload: BatchAuditRequest):
+async def audit_tweets_stream(payload: BatchAuditRequest, user: db.User = Depends(current_user)):
     """Audit many tweets in parallel, streaming one JSON line per finished batch.
 
     Lines are {"type": "batch"}, then one final {"type": "done"} or {"type": "fatal"}.
@@ -166,6 +195,14 @@ async def audit_tweets_stream(payload: BatchAuditRequest):
             detail=f"LLM provider '{provider}' is not configured. Add its API key to .env.",
         )
 
+    if payload.scan_id is None:
+        new_scan = activity.NewScan(persona=payload.persona, planned=len(payload.tweets))
+        scan = await asyncio.to_thread(activity.create_scan, user, new_scan)
+    else:
+        scan = await asyncio.to_thread(activity.find_scan, user, payload.scan_id)
+    reserved = len(payload.tweets)
+    await asyncio.to_thread(activity.reserve_tweets, user, reserved)
+
     username = payload.username.lstrip("@").strip() or "i/web"
     concurrency, batch_size, tokens_per_minute = resolve_run_limits(provider)
     nothing_to_judge, groups = _group_same_text(payload.tweets)
@@ -174,7 +211,9 @@ async def audit_tweets_stream(payload: BatchAuditRequest):
 
     async def events():
         loop = asyncio.get_running_loop()
-        control = RunControl(tokens_per_minute)
+        control = RunControl(gate=shared_limits.join(tokens_per_minute))
+        counts = {"audited": 0, "flagged": 0, "delete_first": 0, "failed": 0}
+        finished = False
         # asyncio.to_thread shares a small pool, which would cap how many calls run at once.
         pool = ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix="audit")
         running: dict[asyncio.Future, list] = {}
@@ -182,16 +221,33 @@ async def audit_tweets_stream(payload: BatchAuditRequest):
         failures_in_a_row = 0
         slowdowns_seen = 0
 
+        def finish_run():
+            """Save the results at once, then the usage when calls already paid for have ended."""
+            try:
+                activity.record_results(scan, reserved, counts)
+            except Exception:
+                logger.exception("Could not save the results of scan %s", scan.id)
+            pool.shutdown(wait=True, cancel_futures=True)
+            shared_limits.leave()
+            usage = control.usage()
+            logger.info("Audit usage: provider=%s model=%s %s", provider, resolve_model(provider), usage)
+            try:
+                activity.record_usage(scan, resolve_model(provider), usage)
+            except Exception:
+                logger.exception("Could not save the usage of scan %s", scan.id)
+
         def start_batches():
-            while len(running) < allowed and (batch := next(batches, None)) is not None:
+            limit = min(allowed, shared_limits.fair_share(concurrency))
+            while len(running) < limit and (batch := next(batches, None)) is not None:
                 future = loop.run_in_executor(
                     pool,
-                    lambda b=batch: evaluate_tweet_batch(b, payload.persona, control=control),
+                    lambda b=batch: evaluate_tweet_batch(b, payload.persona, control=control, about=user.about),
                 )
                 running[future] = batch
 
         try:
             if nothing_to_judge:
+                counts["audited"] += len(nothing_to_judge)
                 yield json.dumps(
                     {"type": "batch", "audited_ids": nothing_to_judge, "failed_count": 0, "flagged_tweets": []}
                 ) + "\n"
@@ -211,6 +267,12 @@ async def audit_tweets_stream(payload: BatchAuditRequest):
                             "flagged_tweets": [],
                             "error": str(exc),
                         }
+                    counts["audited"] += len(event["audited_ids"])
+                    counts["failed"] += event["failed_count"]
+                    counts["flagged"] += len(event["flagged_tweets"])
+                    counts["delete_first"] += sum(t["priority"] == "high" for t in event["flagged_tweets"])
+                    if "error" in event and not user.is_admin:
+                        event["error"] = "The AI service is busy or unavailable. Try again in a few minutes."
                     yield json.dumps(event) + "\n"
 
                     if event["audited_ids"]:
@@ -225,18 +287,19 @@ async def audit_tweets_stream(payload: BatchAuditRequest):
                     slowdowns_seen = control.slowdowns
                     allowed = max(1, len(running) // 2)  # the provider pushed back
                 start_batches()
+            finished = True
+            await asyncio.to_thread(finish_run)
             yield json.dumps({"type": "done"}) + "\n"
         finally:
             # Also runs when the browser disconnects, so no further calls are paid for.
             control.cancelled.set()
-            # Kept on the server only; a future admin dashboard can store it per user.
-            logger.info("Audit usage: provider=%s model=%s %s", provider, resolve_model(provider), control.usage())
-            pool.shutdown(wait=False, cancel_futures=True)
+            if not finished:
+                threading.Thread(target=finish_run, daemon=True).start()
 
     return StreamingResponse(events(), media_type="application/x-ndjson")
 
 
-@app.post("/api/audit/batch")
+@app.post("/api/audit/batch", dependencies=[Depends(admin_user)])
 async def audit_tweets_batch(payload: BatchAuditRequest):
     """Stateless batch audit endpoint: processes up to 50 tweets in memory and returns ONLY flagged tweets."""
     if payload.persona not in AUDIT_PERSONAS:
@@ -291,7 +354,7 @@ async def audit_tweets_batch(payload: BatchAuditRequest):
         )
 
 
-@app.post("/api/audit")
+@app.post("/api/audit", dependencies=[Depends(admin_user)])
 async def audit_tweets(
         file: UploadFile = File(...),
         persona: str = Form("corporate"),
@@ -357,5 +420,5 @@ async def audit_tweets(
             detail= f"An error occurred during the audit process. {str(e)}",
         )
 
-if __name__ == "__main__":
-    pass
+if SERVE_FRONTEND:
+    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True))

@@ -43,7 +43,6 @@ export function UploadDropzone({
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="text-[13px] font-medium text-[var(--text-primary)]">Archive</h2>
-        <span className="text-xs text-[var(--text-muted)]">Media skipped locally</span>
       </div>
 
       {extractingStatus ? (
@@ -84,10 +83,10 @@ export function UploadDropzone({
           />
           <Upload className="h-4 w-4 text-[var(--text-muted)] mx-auto mb-2" strokeWidth={1.5} />
           <p className="text-[13px] font-medium text-[var(--text-primary)]">
-            Drop X archive (.zip or tweets.js)
+            Choose your X archive (.zip or tweets.js)
           </p>
           <p className="text-xs text-[var(--text-muted)] mt-1">
-            Nothing is uploaded or saved on a server
+            Tweets are checked by AI but never saved on our server
           </p>
         </div>
       ) : (

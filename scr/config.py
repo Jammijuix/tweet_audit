@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     anthropic_api_key: str = ""
 
+    # Accounts. Blank DATABASE_URL uses a local file (data/tweetaudit.db); hosting needs Postgres.
+    database_url: str = ""
+    app_env: str = "development"
+    invite_code: str = ""  # when set, people need it to sign up
+    user_tweet_limit: int = 50_000  # tweets each non-admin can audit in total (0 = no limit)
+
     # Default file path for CLI runner
     archive_file_path: Path = Path("data/tweets.js")
 
@@ -31,6 +37,10 @@ class Settings(BaseSettings):
         env_file_encoding="utf_8",
         extra="ignore"
     )
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.lower() == "production"
 
 
 settings = Settings()

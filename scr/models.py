@@ -64,6 +64,10 @@ class AuditResult(BaseModel):
     reason: str = Field(
         description="Concise rationale explaining why the tweet was flagged or allowed."
     )
+    priority: Literal["high", "medium", "low"] = Field(
+        default="medium",
+        description="How urgent deletion is: high, medium or low."
+    )
 
 
 class BatchTweetInput(BaseModel):
@@ -102,6 +106,7 @@ class FlaggedItem(BaseModel):
     starts: str
     confidence: float
     category: str
+    priority: str
     reason: str
 
 
@@ -112,6 +117,7 @@ class FlaggedOnlyResponse(BaseModel):
 class BatchAuditRequest(BaseModel):
     persona: str = "corporate"
     username: str = "i/web"
+    scan_id: Optional[int] = None
     tweets: list[BatchTweetInput]
 
 

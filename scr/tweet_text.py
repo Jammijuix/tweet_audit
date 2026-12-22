@@ -2,6 +2,7 @@
 import re
 
 _LINK = re.compile(r"https?://t\.co/\S+")
+MAX_TWEET_CHARS = 4_000  # caps the cost of very long posts
 _LEADING_MENTIONS = re.compile(r"^(?:@\w+\s*)+")
 
 
@@ -10,7 +11,7 @@ def compact_text(text: str, context: str = "") -> str:
 
     Returns "" when nothing is left to judge (only links or handles).
     """
-    cleaned = " ".join(_LINK.sub(" ", text).split())
+    cleaned = " ".join(_LINK.sub(" ", text).split())[:MAX_TWEET_CHARS]
     body = _LEADING_MENTIONS.sub("", cleaned)
     if not body or context == "friend":
         return body

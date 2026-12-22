@@ -1,14 +1,14 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
-import { addYearsIso, clampEndDateToMaxWindow } from "@/lib/archivePreview";
-import {
-  MAX_WINDOW_YEARS,
-  PERSONAS,
-  type PersonaId,
-} from "@/lib/types";
+import { useState } from "react";
+import { addYearsIso } from "@/lib/archivePreview";
+import { MAX_WINDOW_YEARS, PERSONAS, type PersonaId } from "@/lib/types";
+import { CARD, INPUT } from "@/lib/ui";
+import { Field } from "./AuthScreen";
 
 interface AuditConfigPanelProps {
+  about: string;
+  onEditProfile: () => void;
   selectedPersona: PersonaId;
   onSelectPersona: (persona: PersonaId) => void;
   startDate: string;
@@ -17,7 +17,6 @@ interface AuditConfigPanelProps {
   latestDate: string | null;
   onChangeDateRange: (start: string, end: string) => void;
   rangeCount: number;
-  remainingCount: number;
   savedAuditedCount: number;
   skipAlreadyAudited: boolean;
   onToggleSkipAlreadyAudited: (val: boolean) => void;
@@ -31,14 +30,13 @@ interface AuditConfigPanelProps {
   disabled: boolean;
 }
 
-const LIMIT_OPTIONS = [
-  { value: 0, label: "All your tweets" },
-  { value: 1000, label: "First 1,000 tweets" },
-  { value: 100, label: "First 100 tweets" },
-  { value: 5, label: "First 5 tweets" },
-];
+const LIMIT_OPTIONS = [1000, 100, 5];
+const CHECKBOX = "h-4 w-4 accent-[var(--accent-fill)]";
+const LINK_BUTTON = "underline underline-offset-4 hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer";
 
 export function AuditConfigPanel({
+  about,
+  onEditProfile,
   selectedPersona,
   onSelectPersona,
   startDate,
@@ -47,7 +45,6 @@ export function AuditConfigPanel({
   latestDate,
   onChangeDateRange,
   rangeCount,
-  remainingCount,
   savedAuditedCount,
   skipAlreadyAudited,
   onToggleSkipAlreadyAudited,
@@ -60,220 +57,172 @@ export function AuditConfigPanel({
   onChangeUsername,
   disabled,
 }: AuditConfigPanelProps) {
-  const activePersona = PERSONAS.find((p) => p.id === selectedPersona) ?? PERSONAS[0];
+  const [showCustom, setShowCustom] = useState(false);
+  const persona = PERSONAS.find((p) => p.id === selectedPersona) ?? PERSONAS[0];
 
-  const handleStartChange = (newStart: string) => {
-    const nextEnd = endDate && endDate >= newStart ? endDate : latestDate ?? newStart;
-    onChangeDateRange(newStart, nextEnd);
-  };
+  const ranges =
+    earliestDate && latestDate
+      ? (() => {
+          const firstEnd = addYearsIso(earliestDate, MAX_WINDOW_YEARS);
+          const lastStart = addYearsIso(latestDate, -MAX_WINDOW_YEARS);
+          return [
+            { label: "All years", start: earliestDate, end: latestDate },
+            { label: "First 5", start: earliestDate, end: firstEnd > latestDate ? latestDate : firstEnd },
+            { label: "Last 5", start: lastStart < earliestDate ? earliestDate : lastStart, end: latestDate },
+          ];
+        })()
+      : [];
+  const matching = showCustom ? undefined : ranges.find((r) => r.start === startDate && r.end === endDate);
+  const customOpen = ranges.length > 0 && !matching;
 
-  const handleEndChange = (newEnd: string) => {
-    onChangeDateRange(startDate, startDate && newEnd < startDate ? startDate : newEnd);
-  };
-
-  const applyAllYears = () => {
-    if (!earliestDate || !latestDate) return;
-    onChangeDateRange(earliestDate, latestDate);
-  };
-
-  const applyFirstFiveYears = () => {
-    if (!earliestDate) return;
-    const end = clampEndDateToMaxWindow(
-      earliestDate,
-      addYearsIso(earliestDate, MAX_WINDOW_YEARS),
-      latestDate
-    );
-    onChangeDateRange(earliestDate, end);
-  };
-
-  const shiftNextFiveYears = () => {
-    if (!startDate || !latestDate) return;
-    const nextStart = endDate && endDate < latestDate ? endDate : startDate;
-    const nextEnd = clampEndDateToMaxWindow(
-      nextStart,
-      addYearsIso(nextStart, MAX_WINDOW_YEARS),
-      latestDate
-    );
-    onChangeDateRange(nextStart, nextEnd);
-  };
-
-  const applyLastFiveYears = () => {
-    if (!latestDate) return;
-    const candidateStart = addYearsIso(latestDate, -MAX_WINDOW_YEARS);
-    const boundedStart =
-      earliestDate && candidateStart < earliestDate ? earliestDate : candidateStart;
-    onChangeDateRange(boundedStart, latestDate);
-  };
+  const rangeButton = (active: boolean) =>
+    `h-9 rounded-[6px] text-xs transition-colors duration-150 cursor-pointer disabled:opacity-40 ${
+      active
+        ? "bg-[var(--accent-fill)] text-[var(--accent-ink)] font-medium"
+        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+    }`;
 
   return (
-    <div className="space-y-6">
-      {/* Persona dropdown */}
-      <div className="space-y-2">
-        <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium text-[var(--text-primary)]">Persona</span>
+    <div className={`${CARD} p-3.5 space-y-4`}>
+      <div className="space-y-1.5">
+        <Field label="Check my tweets for" hint={persona.tagline}>
           <select
             value={selectedPersona}
             disabled={disabled}
             onChange={(e) => onSelectPersona(e.target.value as PersonaId)}
-            className="w-full h-9 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[13px] text-[var(--text-primary)] disabled:opacity-40 focus:outline-none focus:border-[var(--hairline-strong)] cursor-pointer"
+            className={INPUT}
           >
-            {PERSONAS.map((persona) => (
-              <option key={persona.id} value={persona.id}>
-                {persona.label}
+            {PERSONAS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
               </option>
             ))}
           </select>
-        </label>
-        <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-          {activePersona.tagline}
+        </Field>
+        <p className="text-xs text-[var(--text-secondary)]">
+          {about ? `Judged as: ${about}. ` : "Add your work for fairer results. "}
+          <button type="button" onClick={onEditProfile} className={LINK_BUTTON}>
+            {about ? "Change" : "Add it"}
+          </button>
         </p>
       </div>
 
-      {/* Date range */}
-      <div className="space-y-3 pt-5 border-t border-[var(--hairline)]">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[13px] font-medium text-[var(--text-primary)]">Date range</h2>
-          {earliestDate && (
-            <span className="text-xs font-mono text-[var(--text-muted)] tabular-nums">
-              {remainingCount.toLocaleString()} left
-            </span>
+      {ranges.length > 0 && (
+        <fieldset disabled={disabled} className="space-y-1.5">
+          <legend className="text-[13px] font-medium mb-1.5">Date range</legend>
+          <div className="grid grid-cols-4 gap-0.5 p-0.5 rounded-[8px] bg-[var(--surface-raised)]">
+            {ranges.map((range) => (
+              <button
+                key={range.label}
+                type="button"
+                aria-pressed={matching?.label === range.label}
+                onClick={() => {
+                  setShowCustom(false);
+                  onChangeDateRange(range.start, range.end);
+                }}
+                className={rangeButton(matching?.label === range.label)}
+              >
+                {range.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-pressed={customOpen}
+              onClick={() => setShowCustom(true)}
+              className={rangeButton(customOpen)}
+            >
+              Custom
+            </button>
+          </div>
+          {customOpen && (
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <input
+                type="date"
+                aria-label="From"
+                value={startDate}
+                min={earliestDate ?? undefined}
+                max={latestDate ?? undefined}
+                onChange={(e) => {
+                  const start = e.target.value;
+                  if (start) onChangeDateRange(start, endDate < start ? (latestDate ?? start) : endDate);
+                }}
+                className={`${INPUT} min-w-0 px-2`}
+              />
+              <input
+                type="date"
+                aria-label="To"
+                value={endDate}
+                min={startDate}
+                max={latestDate ?? undefined}
+                onChange={(e) => {
+                  const end = e.target.value;
+                  if (end) onChangeDateRange(startDate, end < startDate ? startDate : end);
+                }}
+                className={`${INPUT} min-w-0 px-2`}
+              />
+            </div>
           )}
-        </div>
+        </fieldset>
+      )}
 
-        <div className="grid grid-cols-2 gap-2">
-          <label className="block space-y-1">
-            <span className="text-xs text-[var(--text-muted)]">From</span>
-            <input
-              type="date"
-              value={startDate}
-              min={earliestDate ?? undefined}
-              max={latestDate ?? undefined}
-              disabled={!earliestDate || disabled}
-              onChange={(e) => handleStartChange(e.target.value)}
-              className="w-full h-9 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] px-2.5 text-xs font-mono text-[var(--text-primary)] tabular-nums disabled:opacity-40 focus:outline-none focus:border-[var(--hairline-strong)]"
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-xs text-[var(--text-muted)]">To</span>
-            <input
-              type="date"
-              value={endDate}
-              min={startDate || earliestDate || undefined}
-              max={latestDate ?? undefined}
-              disabled={!earliestDate || disabled}
-              onChange={(e) => handleEndChange(e.target.value)}
-              className="w-full h-9 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] px-2.5 text-xs font-mono text-[var(--text-primary)] tabular-nums disabled:opacity-40 focus:outline-none focus:border-[var(--hairline-strong)]"
-            />
-          </label>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            disabled={!earliestDate || !latestDate || disabled}
-            onClick={applyAllYears}
-            className="h-7 px-2.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-card)] hover:bg-[var(--surface-raised)] disabled:opacity-40 text-xs text-[var(--text-primary)] transition-colors duration-150 cursor-pointer"
-          >
-            All years
-          </button>
-          <button
-            type="button"
-            disabled={!earliestDate || disabled}
-            onClick={applyFirstFiveYears}
-            className="h-7 px-2.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-card)] hover:bg-[var(--surface-raised)] disabled:opacity-40 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150 cursor-pointer"
-          >
-            First 5 yrs
-          </button>
-          <button
-            type="button"
-            disabled={!earliestDate || !latestDate || endDate >= latestDate || disabled}
-            onClick={shiftNextFiveYears}
-            className="h-7 px-2.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-card)] hover:bg-[var(--surface-raised)] disabled:opacity-40 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150 cursor-pointer"
-          >
-            Next 5 yrs
-          </button>
-          <button
-            type="button"
-            disabled={!latestDate || disabled}
-            onClick={applyLastFiveYears}
-            className="h-7 px-2.5 rounded-[6px] border border-[var(--hairline)] bg-[var(--surface-card)] hover:bg-[var(--surface-raised)] disabled:opacity-40 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150 cursor-pointer"
-          >
-            Latest 5 yrs
-          </button>
-        </div>
-      </div>
-
-      {/* Scope & options */}
-      <div className="space-y-4 pt-5 border-t border-[var(--hairline)]">
-        <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium text-[var(--text-primary)]">
-            Tweets to audit
-          </span>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="How many">
           <select
             value={sampleLimit}
             disabled={disabled}
             onChange={(e) => onChangeLimit(Number(e.target.value))}
-            className="w-full h-9 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[13px] text-[var(--text-primary)] disabled:opacity-40 focus:outline-none focus:border-[var(--hairline-strong)] cursor-pointer"
+            className={INPUT}
           >
-            {LIMIT_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.value === 0 && earliestDate
-                  ? `All your tweets (${rangeCount.toLocaleString()} in range)`
-                  : opt.label}
+            <option value={0}>{rangeCount > 0 ? `All ${rangeCount.toLocaleString()}` : "All"}</option>
+            {LIMIT_OPTIONS.map((count) => (
+              <option key={count} value={count}>
+                First {count.toLocaleString()}
               </option>
             ))}
           </select>
-        </label>
-
-        <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium text-[var(--text-primary)]">X handle</span>
+        </Field>
+        <Field label="X handle">
           <input
             type="text"
             value={username}
             disabled={disabled}
+            autoCapitalize="none"
+            autoCorrect="off"
             onChange={(e) => onChangeUsername(e.target.value)}
-            placeholder="username"
-            className="w-full h-9 rounded-[8px] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:opacity-40 focus:outline-none focus:border-[var(--hairline-strong)]"
+            placeholder="Optional"
+            className={INPUT}
           />
+        </Field>
+      </div>
+
+      <div className="space-y-2 text-xs text-[var(--text-secondary)]">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={skipLinkOnly}
+            disabled={disabled}
+            onChange={(e) => onToggleSkipLinkOnly(e.target.checked)}
+            className={CHECKBOX}
+          />
+          Skip tweets that are only a link
         </label>
-
-        <div className="space-y-2.5 pt-1">
-          <label className="flex items-center gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={skipAlreadyAudited}
-              disabled={disabled}
-              onChange={(e) => onToggleSkipAlreadyAudited(e.target.checked)}
-              className="h-3.5 w-3.5 rounded-[4px] border-[var(--hairline-strong)] bg-[var(--surface-card)] accent-[var(--accent-fill)]"
-            />
-            <span>
-              Skip audited ({savedAuditedCount.toLocaleString()} saved)
-            </span>
-          </label>
-
-          <label className="flex items-center gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={skipLinkOnly}
-              disabled={disabled}
-              onChange={(e) => onToggleSkipLinkOnly(e.target.checked)}
-              className="h-3.5 w-3.5 rounded-[4px] border-[var(--hairline-strong)] bg-[var(--surface-card)] accent-[var(--accent-fill)]"
-            />
-            <span>Skip link-only posts</span>
-          </label>
-
-          {savedAuditedCount > 0 && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={onResetSavedHistory}
-              className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-40 transition-colors duration-150 cursor-pointer pt-1"
-            >
-              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
-              Reset saved history
+        {savedAuditedCount > 0 && (
+          <div className="flex items-center justify-between gap-2">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={skipAlreadyAudited}
+                disabled={disabled}
+                onChange={(e) => onToggleSkipAlreadyAudited(e.target.checked)}
+                className={CHECKBOX}
+              />
+              Skip {savedAuditedCount.toLocaleString()} already checked
+            </label>
+            <button type="button" disabled={disabled} onClick={onResetSavedHistory} className={LINK_BUTTON}>
+              Clear
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

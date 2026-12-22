@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "TweetAudit",
   description:
-    "Review and clean up historical X posts directly from your archive with zero server storage.",
+    "Find the old tweets that could hurt you. Your tweets are never saved on our server.",
 };
 
 // Apply saved/system theme before first paint to prevent flash

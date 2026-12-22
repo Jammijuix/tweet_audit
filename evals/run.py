@@ -1,6 +1,7 @@
 """Check how well the configured LLM judges labelled tweets.
 
 Usage: python -m evals.run [persona ...]     (uses the provider set in .env)
+       python -m evals.run profiles          (only the author profile checks)
 Labels: "flag" lists personas that must flag the tweet; "optional" ones may go either way.
 """
 import json
@@ -13,6 +14,24 @@ from scr.persona import AUDIT_PERSONAS
 from scr.throttle import RunControl
 
 CASES = json.loads((Path(__file__).parent / "tweets.json").read_text(encoding="utf-8"))
+
+
+PROFILE_CASES = json.loads((Path(__file__).parent / "profiles.json").read_text(encoding="utf-8"))
+
+
+def check_profiles(control: RunControl) -> None:
+    """Check that the author's job changes what is flagged."""
+    print("\nProfiles:")
+    for group in PROFILE_CASES:
+        tweets = [BatchTweetInput(id=str(i), full_text=c["text"]) for i, c in enumerate(group["tweets"])]
+        results = evaluate_tweet_batch(tweets, group["persona"], control=control, about=group["about"])
+        for i, case in enumerate(group["tweets"]):
+            result = results[str(i)]
+            verdict = f"flagged as {result.category} ({result.priority})" if result.flagged else "kept"
+            if result.category in ERROR_CATEGORIES:
+                verdict = f"could not run: {result.reason}"
+            mark = "ok   " if result.flagged == case["flag"] else "WRONG"
+            print(f"  {mark} {group['about'] or 'no profile'}: {case['text']}  -> {verdict}")
 
 
 def main(personas: list[str]) -> None:
@@ -48,8 +67,10 @@ def main(personas: list[str]) -> None:
             print(f"  wrongly flagged: {text}")
         for text in missed:
             print(f"  missed: {text}")
+    check_profiles(control)
     print(f"\nUsage: {control.usage()}")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or list(AUDIT_PERSONAS))
+    args = sys.argv[1:]
+    main([] if args == ["profiles"] else args or list(AUDIT_PERSONAS))

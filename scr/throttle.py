@@ -36,6 +36,31 @@ class RateGate:
             self._paused_until = max(self._paused_until, time.monotonic() + seconds)
 
 
+class SharedLimits:
+    """One provider limit for every user, since they all spend from the same API key."""
+
+    def __init__(self):
+        self._gate: RateGate | None = None
+        self._active = 0
+        self._lock = threading.Lock()
+
+    def join(self, tokens_per_minute: int) -> RateGate:
+        with self._lock:
+            if self._gate is None or self._active == 0:
+                self._gate = RateGate(tokens_per_minute)
+            self._active += 1
+            return self._gate
+
+    def leave(self) -> None:
+        with self._lock:
+            self._active -= 1
+
+    def fair_share(self, concurrency: int) -> int:
+        """Split the parallel requests evenly between the audits running now."""
+        with self._lock:
+            return max(1, concurrency // max(1, self._active))
+
+
 class AuditCancelled(Exception):
     """The client paused, stopped or disconnected."""
 
@@ -43,10 +68,11 @@ class AuditCancelled(Exception):
 class RunControl:
     """Shared by all batches of one audit run."""
 
-    def __init__(self, tokens_per_minute: int = 0):
-        self.gate = RateGate(tokens_per_minute)
+    def __init__(self, tokens_per_minute: int = 0, gate: RateGate | None = None):
+        self.gate = gate or RateGate(tokens_per_minute)
         self.cancelled = threading.Event()
         self.slowdowns = 0
+        self.api_calls = 0
         self.input_tokens = 0
         self.output_tokens = 0
         self.cost_usd: float | None = 0.0
@@ -83,6 +109,7 @@ class RunControl:
     def usage(self) -> dict:
         with self._lock:
             return {
+                "api_calls": self.api_calls,
                 "input_tokens": self.input_tokens,
                 "output_tokens": self.output_tokens,
                 "cost_usd": self.cost_usd,
@@ -94,6 +121,8 @@ class RunControl:
 
     def before_request(self, estimated_tokens: int) -> None:
         self.wait(self.gate.reserve(estimated_tokens))
+        with self._lock:
+            self.api_calls += 1
 
     def rate_limited(self, seconds: float) -> None:
         with self._lock:

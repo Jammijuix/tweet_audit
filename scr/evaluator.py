@@ -18,7 +18,7 @@ from scr.models import (
     FlaggedOnlyResponse,
     Tweet,
 )
-from scr.persona import AUDIT_PERSONAS
+from scr.persona import AUDIT_PERSONAS, CATEGORIES, about_author
 from scr.throttle import AuditCancelled, RunControl
 from scr.tweet_text import compact_text, prompt_line
 
@@ -454,12 +454,19 @@ def _is_rate_limit_error(exc: APIError) -> bool:
     return "429" in msg or "RESOURCE_EXHAUSTED" in msg
 
 
+def _describe(exc: Exception) -> str:
+    """Error text without the tweets that some libraries and providers copy into it."""
+    if isinstance(exc, ValidationError):
+        return f"unexpected reply format ({exc.error_count()} problems, first: {exc.errors(include_input=False)[0]['msg']})"
+    return str(exc).split("failed_generation")[0][:400]
+
+
 def _fallback_result(category: str, exc: Exception) -> AuditResult:
     return AuditResult(
         flagged=False,
         confidence=0.0,
         category=category,
-        reason=str(exc),
+        reason=_describe(exc),
     )
 
 
@@ -498,13 +505,13 @@ def evaluate_tweet(
                 logger.warning(f"Rate limit hit. Waiting for {wait_time} seconds before retrying...")
                 time.sleep(wait_time)
                 continue
-            logger.error(f"Error occurred while evaluating tweet: {e}")
+            logger.error(f"Error occurred while evaluating tweet: {_describe(e)}")
             return _fallback_result("api_error", e)
         except ValidationError as ve:
-            logger.error(f"Validation error while parsing Gemini response: {ve}")
+            logger.error(f"Validation error while parsing Gemini response: {_describe(ve)}")
             return _fallback_result("validation_error", ve)
         except Exception as e:
-            logger.error(f"Unexpected error while evaluating tweet: {e}")
+            logger.error(f"Unexpected error while evaluating tweet: {_describe(e)}")
             return _fallback_result("unexpected_error", e)
 
     return AuditResult(
@@ -523,10 +530,20 @@ def _words(text: str) -> str:
 BATCH_OUTPUT_RULES = (
     "Input: one post per line as `number| text`, or `number [tag]| text`.\n"
     "Judge every post on its own. Return ONLY the posts to flag, as JSON:\n"
-    '{"flagged": [{"id": "<number>", "starts": "<first 4 words of that post>", "confidence": 0.9, "category": "<short_category>", '
+    '{"flagged": [{"id": "<number>", "starts": "<first 4 words of that post>", "confidence": 0.9, '
+    '"category": "<category>", "priority": "<high|medium|low>", '
     '"reason": "<under 20 words: who or what it targets, and why it is harmful and not a joke>"}]}\n'
-    'If none should be flagged, return {"flagged": []}.'
+    'If none should be flagged, return {"flagged": []}.\n'
+    "Categories only name a post you already flagged under the FLAG or \"Always flag\" list. They are never a reason "
+    "to flag. Pick the closest: " + "; ".join(f"{key} ({text})" for key, text in CATEGORIES.items()) + ".\n"
+    "Priority: high = could cost the author a job, get the account reported or seriously hurt someone. "
+    "medium = makes the author look bad. low = minor, deleting it is optional. Use high sparingly."
 )
+
+
+def _clean_label(value: object, allowed, default: str) -> str:
+    label = str(value or "").strip().lower().replace(" ", "_").replace("-", "_")
+    return label if label in allowed else default
 
 
 def evaluate_tweet_batch(
@@ -537,6 +554,7 @@ def evaluate_tweet_batch(
     provider: str | None = None,
     model: str | None = None,
     control: RunControl | None = None,
+    about: str = "",
 ) -> dict[str, AuditResult]:
     """Evaluate a batch of tweets in one structured-output call using the selected provider."""
     if persona not in AUDIT_PERSONAS:
@@ -593,7 +611,8 @@ def evaluate_tweet_batch(
                 mapped[tid] = AuditResult(
                     flagged=True,
                     confidence=float(entry.get("confidence", 0.9)),
-                    category=entry.get("category"),
+                    category=_clean_label(entry.get("category"), CATEGORIES, "other"),
+                    priority=_clean_label(entry.get("priority"), ("high", "medium", "low"), "medium"),
                     reason=str(entry.get("reason", "")),
                 )
             for t in tweets:
@@ -632,7 +651,7 @@ def evaluate_tweet_batch(
                 )
         return mapped
 
-    system_instruction = f"{selected['system_instruction']}\n\n{BATCH_OUTPUT_RULES}"
+    system_instruction = f"{selected['system_instruction']}{about_author(about)}\n\n{BATCH_OUTPUT_RULES}"
 
     if prov != "gemini":
         last_validation_err: ValidationError | None = None
@@ -663,7 +682,7 @@ def evaluate_tweet_batch(
             except ValidationError as ve:
                 last_validation_err = ve
                 logger.warning(
-                    f"Validation error parsing {prov} response (attempt {parse_attempt + 1}/2): {ve}"
+                    f"Validation error parsing {prov} response (attempt {parse_attempt + 1}/2): {_describe(ve)}"
                 )
                 if parse_attempt == 0:
                     continue
@@ -675,17 +694,17 @@ def evaluate_tweet_batch(
                 if len(tweets) == 1:
                     return {str(tweets[0].id): _fallback_result("api_error", e)}
                 middle = len(tweets) // 2
-                logger.warning(f"{e} Splitting the batch of {len(tweets)} in two.")
+                logger.warning(f"{_describe(e)} Splitting the batch of {len(tweets)} in two.")
                 halves: dict[str, AuditResult] = {}
                 for part in (tweets[:middle], tweets[middle:]):
                     halves.update(
-                        evaluate_tweet_batch(part, persona, max_retries, api_key, provider, model, control)
+                        evaluate_tweet_batch(part, persona, max_retries, api_key, provider, model, control, about)
                     )
                 return halves
             except Exception as e:
                 if parse_attempt == 0 and "json_validate_failed" in str(e):
                     continue  # Groq rejects its own malformed JSON; retry without JSON mode
-                logger.error(f"Error occurred while evaluating batch with {prov}: {e}")
+                logger.error(f"Error occurred while evaluating batch with {prov}: {_describe(e)}")
                 fallback = _fallback_result("api_error", e)
                 return {str(t.id): fallback for t in tweets}
         fallback = _fallback_result("validation_error", last_validation_err or ValueError("Invalid batch JSON"))
@@ -728,15 +747,15 @@ def evaluate_tweet_batch(
                 logger.warning(f"Rate limit hit on batch. Waiting for {wait_time}s before retry...")
                 control.rate_limited(wait_time)
                 continue
-            logger.error(f"Error occurred while evaluating batch: {e}")
+            logger.error(f"Error occurred while evaluating batch: {_describe(e)}")
             fallback = _fallback_result("api_error", e)
             return {str(t.id): fallback for t in tweets}
         except ValidationError as ve:
-            logger.error(f"Validation error while parsing batch Gemini response: {ve}")
+            logger.error(f"Validation error while parsing batch Gemini response: {_describe(ve)}")
             fallback = _fallback_result("validation_error", ve)
             return {str(t.id): fallback for t in tweets}
         except Exception as e:
-            logger.error(f"Unexpected error while evaluating batch: {e}")
+            logger.error(f"Unexpected error while evaluating batch: {_describe(e)}")
             fallback = _fallback_result("unexpected_error", e)
             return {str(t.id): fallback for t in tweets}
 

@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from scr import evaluator, main
+from scr import db, evaluator, main
+from scr.accounts import current_user
 from scr.models import BatchTweetInput
 from scr.throttle import RateGate
 from scr.tweet_text import prompt_line
@@ -44,6 +45,18 @@ def _texts_in(body):
 
 def _tweets(count):
     return [{"id": str(1000 + i), "full_text": f"tweet {i}", "created_at": ""} for i in range(count)]
+
+
+@pytest.fixture(autouse=True)
+def _logged_in():
+    """These tests are about auditing, so skip the login check."""
+    with db.session() as s:
+        user = db.User(email="tester@example.com", password_hash="x", is_admin=True)
+        s.add(user)
+        s.commit()
+    main.app.dependency_overrides[current_user] = lambda: user
+    yield
+    main.app.dependency_overrides.clear()
 
 
 def _stream(tweets):

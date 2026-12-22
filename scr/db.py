@@ -1,0 +1,101 @@
+"""Database for accounts, scan totals and usage. Tweets are never stored here."""
+from datetime import datetime, timezone
+from pathlib import Path
+
+from sqlalchemy import DateTime, Float, ForeignKey, String, create_engine
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+
+from scr.config import settings
+
+LOCAL_DATABASE = Path(__file__).resolve().parent.parent / "data" / "tweetaudit.db"
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso(value: datetime | None) -> str | None:
+    """SQLite drops the timezone, and everything saved is UTC, so put it back."""
+    if value is None:
+        return None
+    return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    about: Mapped[str] = mapped_column(String(200), default="")  # what they do, in their own words
+    is_admin: Mapped[bool] = mapped_column(default=False)
+    tweets_used: Mapped[int] = mapped_column(default=0)  # counts towards the allowance
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LoginSession(Base):
+    __tablename__ = "sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Scan(Base):
+    """Totals of one scan. The flagged tweets themselves stay in the user's browser."""
+
+    __tablename__ = "scans"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    persona: Mapped[str] = mapped_column(String(40))
+    about: Mapped[str] = mapped_column(String(200), default="")
+    range_start: Mapped[str] = mapped_column(String(10), default="")
+    range_end: Mapped[str] = mapped_column(String(10), default="")
+    planned: Mapped[int] = mapped_column(default=0)
+    audited: Mapped[int] = mapped_column(default=0)
+    flagged: Mapped[int] = mapped_column(default=0)
+    delete_first: Mapped[int] = mapped_column(default=0)
+    failed: Mapped[int] = mapped_column(default=0)
+    model: Mapped[str] = mapped_column(String(100), default="")
+    api_calls: Mapped[int] = mapped_column(default=0)
+    input_tokens: Mapped[int] = mapped_column(default=0)
+    output_tokens: Mapped[int] = mapped_column(default=0)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)  # models without a known price add 0
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+_engine: Engine | None = None
+
+
+def _database_url() -> str:
+    url = settings.database_url.strip()
+    if url:
+        # Hosts give postgres:// or postgresql://; SQLAlchemy also needs the driver's name.
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url.removeprefix(prefix)
+        return url
+    if settings.is_production:
+        raise RuntimeError("DATABASE_URL is missing. Accounts would be lost at every restart without it.")
+    LOCAL_DATABASE.parent.mkdir(exist_ok=True)
+    return f"sqlite:///{LOCAL_DATABASE}"
+
+
+def connect(url: str | None = None) -> Engine:
+    """Open the database and create any missing tables."""
+    global _engine
+    # Free Postgres plans sleep when idle, so check a connection before reusing it.
+    _engine = create_engine(url or _database_url(), pool_pre_ping=True, pool_recycle=280)
+    Base.metadata.create_all(_engine)
+    return _engine
+
+
+def session() -> Session:
+    return Session(_engine or connect(), expire_on_commit=False)

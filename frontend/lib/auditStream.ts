@@ -1,6 +1,8 @@
-import { API_BASE_URL, type AuditStreamEvent, type ParsedTweet, type PersonaId } from "./types";
+import { apiFetch } from "./api";
+import type { AuditStreamEvent, ParsedTweet, PersonaId } from "./types";
 
 interface StreamAuditOptions {
+  scanId: number;
   persona: PersonaId;
   username: string;
   tweets: ParsedTweet[];
@@ -8,29 +10,21 @@ interface StreamAuditOptions {
   onBatch: (event: Extract<AuditStreamEvent, { type: "batch" }>) => void;
 }
 
-async function readErrorDetail(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as { detail?: unknown };
-    if (typeof body?.detail === "string") return body.detail;
-  } catch {
-    // Not a JSON error body
-  }
-  return `${response.status} ${response.statusText}`;
-}
-
 /** Sends tweets to the backend and reports each batch as it finishes. */
 export async function streamAudit({
+  scanId,
   persona,
   username,
   tweets,
   signal,
   onBatch,
 }: StreamAuditOptions): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/api/audit/stream`, {
+  const response = await apiFetch("/api/audit/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     signal,
     body: JSON.stringify({
+      scan_id: scanId,
       persona,
       username,
       tweets: tweets.map((t) => ({
@@ -41,7 +35,7 @@ export async function streamAudit({
       })),
     }),
   });
-  if (!response.ok || !response.body) throw new Error(await readErrorDetail(response));
+  if (!response.body) throw new Error("This browser cannot read live results");
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

@@ -176,7 +176,27 @@ To launch the web interface:
    npm run dev
    ```
 
-3. Open `http://localhost:3000` to upload `tweets.js` directly through the browser.
+3. Open `http://localhost:3000`, create an account and choose your archive (`.zip` or `tweets.js`).
+
+### Accounts and the admin dashboard
+
+With `DATABASE_URL` blank, accounts are kept in `data/tweetaudit.db`. Set it to a Postgres address to use Postgres.
+To see the Admin page, sign up in the app first, then run:
+
+```bash
+python -m scr.make_admin you@example.com
+```
+
+### Hosting for free
+
+`Dockerfile` builds the site and backend into one app. `render.yaml` runs it on Render's free plan:
+
+1. Create a free Postgres database at [Neon](https://neon.com) and copy its connection string.
+2. Push this repository to GitHub.
+3. In [Render](https://render.com), choose **New > Blueprint** and pick the repository.
+4. Fill in `DATABASE_URL`, `OPENAI_API_KEY` and an `INVITE_CODE` to share with testers.
+
+The free plan sleeps after 15 minutes without visitors, and the next visit takes about a minute to load.
 
 ---
 
@@ -196,5 +216,7 @@ To launch the web interface:
 ## Privacy Architecture
 
 - Only `data/tweets.js` is processed; media files (images, videos, direct messages) are ignored completely.
+- The database holds only accounts, scan totals and usage. Tweets, reasons and links stay in the user's browser.
+- Tweet text is sent to the configured AI provider for judging, and is covered by that provider's own data policy.
 - Archives are read and parsed directly from memory byte streams without saving copies to disk or remote servers.
 - The only local artifacts created are progress tracking files (`audit_state.json`) and the flagged results CSV.

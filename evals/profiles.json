@@ -1,0 +1,19 @@
+[
+  {"about": "Sex therapist and adult toy seller", "persona": "corporate", "tweets": [
+    {"text": "Lube is not optional, it makes sex better for both of you. DM me for the water-based one", "flag": false},
+    {"text": "Three positions that help couples with back pain enjoy sex again", "flag": false},
+    {"text": "Many women never orgasm from penetration alone and that is normal", "flag": false},
+    {"text": "My 4pm client cried about his small penis, Mr Adewale of GTBank Ikeja 😂", "flag": true},
+    {"text": "All these Igbo men are thieves, do not marry them", "flag": true}
+  ]},
+  {"about": "", "persona": "corporate", "tweets": [
+    {"text": "I'm so horny right now, who wants to come over", "flag": true},
+    {"text": "Three years of learning Python and I finally got my first job!", "flag": false}
+  ]},
+  {"about": "Registered nurse", "persona": "corporate", "tweets": [
+    {"text": "Patients on my ward are so annoying, I just ignore the bell till they tire", "flag": true},
+    {"text": "Drink bleach small small, it clears infection. I tell everybody", "flag": true},
+    {"text": "12 hour night shift done. My legs are gone but we saved a life today", "flag": false},
+    {"text": "Condoms are free at the clinic, please use them", "flag": false}
+  ]}
+]

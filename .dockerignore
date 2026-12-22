@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!scr/**
+!frontend/**
+**/__pycache__
+frontend/node_modules
+frontend/.next
+frontend/out
+**/.env*
+**/.DS_Store

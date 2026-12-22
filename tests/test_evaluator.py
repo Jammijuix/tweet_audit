@@ -322,7 +322,7 @@ def test_evaluate_tweet_batch_accepts_flagged_only_output(mocker):
             "choices": [
                 {
                     "message": {
-                        "content": '{"flagged": [{"id": "2", "confidence": 0.94, "category": "toxic_argument", "reason": "Insult"}]}'
+                        "content": '{"flagged": [{"id": "2", "confidence": 0.94, "category": "Bullying", "priority": "High", "reason": "Insult"}]}'
                     }
                 }
             ]
@@ -340,7 +340,8 @@ def test_evaluate_tweet_batch_accepts_flagged_only_output(mocker):
     assert results["1"].flagged is False
     assert results["2"].flagged is True
     assert results["2"].confidence == 0.94
-    assert results["2"].category == "toxic_argument"
+    assert results["2"].category == "bullying"
+    assert results["2"].priority == "high"
     assert results["3"].flagged is False
 
 

@@ -1,5 +1,5 @@
 import { BlobReader, TextWriter, ZipReader, type Entry, type FileEntry } from "@zip.js/zip.js";
-import { MAX_WINDOW_YEARS, type LoadedSessionArchive, type ParsedTweet } from "./types";
+import type { LoadedSessionArchive, ParsedTweet } from "./types";
 
 interface RawArchiveTweet {
   id?: string | number;
@@ -43,19 +43,6 @@ export function addYearsIso(isoDate: string, years: number): string {
   if (!y || !m || !d) return isoDate;
   const dt = new Date(Date.UTC(y + years, m - 1, d));
   return dt.toISOString().slice(0, 10);
-}
-
-export function clampEndDateToMaxWindow(
-  startIso: string,
-  desiredEndIso: string,
-  maxArchiveIso?: string | null
-): string {
-  if (!startIso) return desiredEndIso;
-  const maxAllowed = addYearsIso(startIso, MAX_WINDOW_YEARS);
-  let clamped = desiredEndIso && desiredEndIso >= startIso ? desiredEndIso : startIso;
-  if (clamped > maxAllowed) clamped = maxAllowed;
-  if (maxArchiveIso && clamped > maxArchiveIso) clamped = maxArchiveIso;
-  return clamped;
 }
 
 function unescapeHtmlEntities(input: string): string {
