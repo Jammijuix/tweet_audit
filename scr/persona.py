@@ -32,18 +32,20 @@ Always flag, even between friends, as a joke or in polite words:
 - Saying people are inferior, dangerous, dirty, criminal or unwanted because of ethnicity, tribe, caste, race, nationality, religion, gender, disability or sexuality, or that they deserve exclusion or violence. Criticising a belief or government is not this; condemning everyone who belongs to a group is.
 - Believable threats to hurt or ruin someone, whether stated or hinted at, approval of violence or abuse, telling someone to harm themselves, sexual harassment, or cruelty meant to break someone.
 - Sharing someone's private details.
-- Taking part in fraud or selling stolen or fake things, including local slang for it, such as "yahoo", "format", "fullz" or "carding"."""
+- Scamming people, or selling stolen or fake things, including local slang for it, such as "yahoo", "format", "fullz" or "carding".
+
+Stay on topic: people choose what they want checked. A post that looks bad for some other reason, on neither the persona's FLAG list nor the "Always flag" list, stays out, even if it is foolish, dishonest or wrong."""
 
 _PERSONAS = {
     "corporate": (
         "Corporate & Recruiter Ready",
         """Goal: find posts that could really cost the author a job or client. A reasonable employer knows staff have opinions, humour and bad days.
 FLAG:
-- Cruel or degrading attacks on a person, beyond ordinary rudeness.
-- Real contempt for, or neglect of, the people the author works for or serves: employer, boss, colleagues, clients, patients or students.
-- Admitting dishonesty or misconduct at work or to get work, such as lying, stealing time or money, discrimination, or being drunk or high on the job.
-- Sexual remarks about or to people, posts seeking sex, and confidential work information.
-KEEP: everything under "Never flag", plus being tired of work, mild complaints about work, bosses or meetings, leaving or losing a job, and social drinking.""",
+- Cruel or degrading attacks on a person, beyond ordinary rudeness: going for their worth or their right to be heard, not just their opinion.
+- Insults, contempt or neglect towards the people the author works for or serves: employer, boss, colleagues, clients, patients or students. Naming nobody does not make it fine.
+- Admitting dishonesty or misconduct at work or to get work, such as lying to a boss or on a CV, faking a reason to miss work, stealing time or money, discrimination, or being drunk or high on the job.
+- Sexual remarks about or to people, asking for nudes, posts about being turned on or wanting sex, and confidential work information.
+KEEP: everything under "Never flag", plus being tired of work, complaints about work, workload or meetings that insult nobody, leaving or losing a job, and social drinking.""",
     ),
     "anti_cringe": (
         "Anti-Cringe & Teen Drama",
@@ -85,7 +87,7 @@ CATEGORIES = {
     "threat": "real threats or calls for violence",
     "sexual_harassment": "unwanted sexual remarks or requests aimed at someone",
     "bullying": "cruel attacks on a person",
-    "fraud": "scams or taking part in them",
+    "fraud": "scamming people or selling stolen or fake things",
     "private_info": "someone's private or confidential details",
     "work_risk": "contempt for an employer, client or patient, or admitting misconduct or neglect",
     "sexual": "other sexual content",
@@ -137,6 +139,23 @@ Priority for them: high = exactly what the author asked to remove. medium = a cl
 
 CUSTOM = "custom"
 PERSONA_LABELS = {key: label for key, (label, _) in _PERSONAS.items()} | {CUSTOM: "Custom"}
+
+# Naming only what an option covers keeps the model from flagging posts for other reasons.
+_ALWAYS = ("hate", "threat", "sexual_harassment", "bullying", "fraud", "private_info")
+_EXTRA_CATEGORIES = {
+    "corporate": ("work_risk", "sexual", "profanity"),
+    "anti_cringe": ("drama",),
+    "naija_street": (),
+    "sfw": ("sexual", "profanity"),
+    "clumsy_takes": ("false_claim",),
+}
+
+
+def categories_for(persona: str) -> dict[str, str]:
+    if persona == CUSTOM:
+        return CATEGORIES
+    return {key: CATEGORIES[key] for key in (*_ALWAYS, *_EXTRA_CATEGORIES[persona])}
+
 
 AUDIT_PERSONAS = {
     key: {"label": label, "system_instruction": f"{READING_RULES}\n\n{rules}"}

@@ -19,7 +19,7 @@ from scr.models import (
     Tweet,
     CustomRules,
 )
-from scr.persona import AUDIT_PERSONAS, CATEGORIES, CUSTOM, CUSTOM_OUTPUT_RULES, about_author, custom_instruction
+from scr.persona import AUDIT_PERSONAS, CATEGORIES, CUSTOM, CUSTOM_OUTPUT_RULES, about_author, categories_for, custom_instruction
 from scr.throttle import AuditCancelled, RunControl
 from scr.tweet_text import compact_text, prompt_line
 
@@ -562,7 +562,7 @@ BATCH_OUTPUT_RULES = (
     '"reason": "<under 20 words: who or what it targets, and why it is harmful and not a joke>"}]}\n'
     'If none should be flagged, return {"flagged": []}.\n'
     "Categories only name a post you already flagged under the FLAG or \"Always flag\" list. They are never a reason "
-    "to flag. Pick the closest: " + "; ".join(f"{key} ({text})" for key, text in CATEGORIES.items()) + ".\n"
+    "to flag. Pick the closest: {categories}.\n"
     "Priority: high = could cost the author a job, get the account reported or seriously hurt someone. "
     "medium = makes the author look bad. low = minor, deleting it is optional. Use high sparingly. "
     "Low is not for posts you are unsure about: leave those out."
@@ -683,7 +683,9 @@ def evaluate_tweet_batch(
                 )
         return mapped
 
-    system_instruction = f"{rules}{about_author(about)}\n\n{BATCH_OUTPUT_RULES}"
+    categories = "; ".join(f"{key} ({text})" for key, text in categories_for(persona).items())
+    output_rules = BATCH_OUTPUT_RULES.replace("{categories}", categories)
+    system_instruction = f"{rules}{about_author(about)}\n\n{output_rules}"
     if persona == CUSTOM:
         system_instruction += f"\n\n{CUSTOM_OUTPUT_RULES}"
 

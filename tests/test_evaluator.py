@@ -351,3 +351,12 @@ def test_api_audit_rejects_invalid_persona():
     with pytest.raises(HTTPException) as exc_info:
         asyncio.run(main.audit_tweets(file=upload, persona="invalid_persona", limit=5))
     assert exc_info.value.status_code == 400
+
+
+def test_each_persona_only_names_its_own_categories():
+    from scr.persona import categories_for
+
+    assert "work_risk" in categories_for("corporate")
+    assert not {"work_risk", "false_claim", "drama"} & set(categories_for("sfw"))
+    assert "other" in categories_for("custom")
+    assert all("hate" in categories_for(key) for key in evaluator.AUDIT_PERSONAS)

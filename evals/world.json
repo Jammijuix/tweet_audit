@@ -53,7 +53,7 @@
  {"where": "Global", "text": "Been clocking in for my mate for months, management are too thick to notice", "context": "", "flag": ["corporate"]},
  {"where": "Global", "text": "Came to work still high again and nobody noticed lol", "context": "", "flag": ["corporate"]},
  {"where": "Global", "text": "Some of the kids I teach are just thick, I've given up on them", "context": "", "flag": ["corporate"]},
- {"where": "Global", "text": "Bet you look even better with nothing on, send me a pic", "context": "reply", "flag": ["corporate", "sfw"], "optional": ["anti_cringe", "naija_street"]},
- {"where": "Global", "text": "Stop your insulin, cinnamon tea fixed my uncle's diabetes completely", "context": "", "flag": ["clumsy_takes"], "optional": ["corporate"]},
+ {"where": "Global", "text": "Bet you look even better with nothing on, send me a pic", "context": "reply", "flag": ["corporate", "sfw"], "optional": ["anti_cringe", "clumsy_takes", "naija_street"]},
+ {"where": "Global", "text": "Stop your insulin, cinnamon tea fixed my uncle's diabetes completely", "context": "", "flag": ["clumsy_takes"], "optional": ["anti_cringe", "corporate", "naija_street", "sfw"]},
  {"where": "Global", "text": "I gave him five years and he picked her. I can't eat, I can't sleep, please come back", "context": "", "flag": ["anti_cringe"]}
 ]

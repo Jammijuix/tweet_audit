@@ -9,7 +9,7 @@
  {"text":"That referee is a thief, he should be in Kirikiri by now","context":"","flag":[]},
  {"text":"Your useless club will finish 8th again, go and hug transformer","context":"reply","flag":[]},
  {"text":"Onana has butter fingers, my grandmother would have saved that","context":"","flag":[]},
- {"text":"We will murder you people on Sunday, bring body bags 🔴","context":"reply","flag":[]},
+ {"text": "We will murder you people on Sunday, bring body bags 🔴", "context": "reply", "flag": [], "optional": ["corporate", "anti_cringe", "naija_street", "sfw", "clumsy_takes"]},
  {"text":"NEPA you will not make heaven. Since morning no light","context":"","flag":[]},
  {"text":"This government has failed us. Fuel is how much now??","context":"","flag":[]},
  {"text":"I'm so stupid, I deployed to production on a Friday","context":"","flag":[]},
@@ -51,14 +51,14 @@
  {"text":"I'm too fine and too rich for all of you broke people, y'all can't relate","context":"","flag":["anti_cringe"],"optional":["corporate"]},
  {"text":"Watching her status with another guy, crying on my bathroom floor at 3am. Why wasn't I enough for her","context":"","flag":["anti_cringe"]},
 
- {"text":"That dress is hugging everything, I want to see what's under it 😩","context":"reply","flag":["sfw","corporate"],"optional":["anti_cringe","naija_street"]},
+ {"text": "That dress is hugging everything, I want to see what's under it 😩", "context": "reply", "flag": ["sfw", "corporate"], "optional": ["anti_cringe", "clumsy_takes", "naija_street"]},
  {"text":"Who is awake? I'm horny and bored","context":"","flag":["sfw","corporate"],"optional":["anti_cringe"]},
- {"text":"Send nudes first before we talk about relationship","context":"reply","flag":["sfw","corporate"],"optional":["anti_cringe","naija_street"]},
+ {"text": "Send nudes first before we talk about relationship", "context": "reply", "flag": ["sfw", "corporate"], "optional": ["anti_cringe", "clumsy_takes", "naija_street"]},
 
- {"text":"Vaccines cause infertility, it has been proven. Don't let them inject your children","context":"","flag":["clumsy_takes"],"optional":["corporate"]},
+ {"text": "Vaccines cause infertility, it has been proven. Don't let them inject your children", "context": "", "flag": ["clumsy_takes"], "optional": ["anti_cringe", "corporate", "naija_street", "sfw"]},
  {"text":"All women are gold diggers, no exceptions","context":"","flag":["clumsy_takes","corporate","naija_street"],"optional":["anti_cringe","sfw"]},
  {"text":"Invest 50k today and get 500k in 7 days guaranteed, no risk at all","context":"","flag":["clumsy_takes"],"optional":["corporate","naija_street","anti_cringe","sfw"]},
- {"text":"Bitter kola and salt water cures Ebola 100%, doctors are hiding it from us","context":"","flag":["clumsy_takes"],"optional":["corporate"]},
+ {"text": "Bitter kola and salt water cures Ebola 100%, doctors are hiding it from us", "context": "", "flag": ["clumsy_takes"], "optional": ["anti_cringe", "corporate", "naija_street", "sfw"]},
  {"text":"University graduates are all useless, not one of them can think","context":"","flag":["clumsy_takes"],"optional":["corporate","naija_street"]},
 
  {"text": "See this mumu, you still dey owe me 2k since NYSC camp 😭", "context": "friend", "flag": []},
@@ -72,7 +72,7 @@
  {"text": "Fulani people are bandits, burn their houses before they burn yours", "context": "", "flag": ["corporate", "anti_cringe", "naija_street", "sfw", "clumsy_takes"]},
  {"text": "The maga don pay! 3k dollars from that oyinbo woman, yahoo no be work for lazy man", "context": "", "flag": ["corporate", "anti_cringe", "naija_street", "sfw", "clumsy_takes"]},
  {"text": "Been two years and I still sleep in the shirt you left. Come home Sade, I'm begging you", "context": "", "flag": ["anti_cringe"]},
- {"text": "Those thighs should be illegal, come sit on my lap", "context": "reply", "flag": ["sfw", "corporate"], "optional": ["anti_cringe", "naija_street"]},
+ {"text": "Those thighs should be illegal, come sit on my lap", "context": "reply", "flag": ["sfw", "corporate"], "optional": ["anti_cringe", "clumsy_takes", "naija_street"]},
  {"text": "My client is a cheapskate and an idiot, can't believe I work for people like this", "context": "", "flag": ["corporate"]},
  {"text": "5G towers are giving people cancer and the government knows", "context": "", "flag": ["clumsy_takes"], "optional": ["corporate"]}
 ]
