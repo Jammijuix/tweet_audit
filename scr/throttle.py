@@ -30,6 +30,15 @@ class RateGate:
             self._available -= tokens
             return max(pause, -self._available / self._rate)
 
+    def delay(self) -> float:
+        """Seconds a request made now would wait."""
+        with self._lock:
+            now = time.monotonic()
+            pause = max(0.0, self._paused_until - now)
+            if not self._rate:
+                return pause
+            return max(pause, -(self._available + (now - self._updated) * self._rate) / self._rate)
+
     def pause(self, seconds: float) -> None:
         """Hold back every caller, so one 429 slows the whole run instead of one worker."""
         with self._lock:
@@ -37,19 +46,15 @@ class RateGate:
 
 
 class SharedLimits:
-    """One provider limit for every user, since they all spend from the same API key."""
+    """Shares the parallel requests between everyone, since they all use the same API keys."""
 
     def __init__(self):
-        self._gate: RateGate | None = None
         self._active = 0
         self._lock = threading.Lock()
 
-    def join(self, tokens_per_minute: int) -> RateGate:
+    def join(self) -> None:
         with self._lock:
-            if self._gate is None or self._active == 0:
-                self._gate = RateGate(tokens_per_minute)
             self._active += 1
-            return self._gate
 
     def leave(self) -> None:
         with self._lock:
@@ -65,11 +70,17 @@ class AuditCancelled(Exception):
     """The client paused, stopped or disconnected."""
 
 
+class ProviderBusy(Exception):
+    """The AI asked us to slow down while another one is free to help."""
+
+
 class RunControl:
     """Shared by all batches of one audit run."""
 
     def __init__(self, tokens_per_minute: int = 0, gate: RateGate | None = None):
         self.gate = gate or RateGate(tokens_per_minute)
+        self.quick = False  # True when another AI can take over, so retry less and never wait
+        self.models: list[str] = []
         self.cancelled = threading.Event()
         self.slowdowns = 0
         self.api_calls = 0
@@ -98,6 +109,8 @@ class RunControl:
         if cost_usd is None:
             cost_usd = estimate_cost(model, fresh, cached, cache_write, output)
         with self._lock:
+            if model not in self.models:
+                self.models.append(model)
             self._chars_sent += chars
             self.input_tokens += fresh + cached + cache_write
             self.output_tokens += output
@@ -119,13 +132,32 @@ class RunControl:
         if self.cancelled.wait(max(0.0, seconds)):
             raise AuditCancelled()
 
-    def before_request(self, estimated_tokens: int) -> None:
-        self.wait(self.gate.reserve(estimated_tokens))
+    def before_request(self, estimated_tokens: int, gate: RateGate | None = None) -> None:
+        self.wait((gate or self.gate).reserve(estimated_tokens))
         with self._lock:
             self.api_calls += 1
 
-    def rate_limited(self, seconds: float) -> None:
+    def rate_limited(self, seconds: float, gate: RateGate | None = None) -> None:
         with self._lock:
             self.slowdowns += 1
-        self.gate.pause(seconds)
+        (gate or self.gate).pause(seconds)
         self.wait(seconds)
+
+
+class BatchControl:
+    """One batch's link to its run: totals go to the run, and pacing follows the AI doing the work."""
+
+    def __init__(self, run: RunControl, gate: RateGate, quick: bool):
+        self.run, self.gate, self.quick = run, gate, quick
+        self.estimate_tokens = run.estimate_tokens
+        self.record_usage = run.record_usage
+        self.wait = run.wait
+
+    def before_request(self, estimated_tokens: int) -> None:
+        self.run.before_request(estimated_tokens, self.gate)
+
+    def rate_limited(self, seconds: float) -> None:
+        if self.quick:
+            self.gate.pause(seconds)
+            raise ProviderBusy()
+        self.run.rate_limited(seconds, self.gate)

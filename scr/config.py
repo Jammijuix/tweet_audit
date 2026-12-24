@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_model: str = ""
     llm_base_url: str = ""
+    llm_backups: str = ""  # AIs to switch to, in order: "anthropic, openrouter:model@tokens_per_minute"
 
     # Optional speed overrides (0 or blank = the provider's default in evaluator.py)
     llm_concurrency: int = 0

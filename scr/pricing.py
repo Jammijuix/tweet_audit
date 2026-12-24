@@ -8,6 +8,7 @@ PRICES: dict[str, tuple[float, float, float, float]] = {
     "claude-sonnet-5-6": (2.00, 0.10, 2.50, 10.00),
     "grok-4.3": (1.25, 0.20, 1.25, 2.50),
     "grok-4.20": (1.25, 0.20, 1.25, 2.50),
+    "qwen/qwen3.8-27b": (0.80, 0.80, 0.80, 4.00),  # on Groq; OpenRouter reports its own cost
     "gemini-3.5-flash-lite": (0.30, 0.03, 0.30, 2.50),
 }
 

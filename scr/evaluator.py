@@ -20,7 +20,7 @@ from scr.models import (
     CustomRules,
 )
 from scr.persona import AUDIT_PERSONAS, CATEGORIES, CUSTOM, CUSTOM_OUTPUT_RULES, about_author, categories_for, custom_instruction
-from scr.throttle import AuditCancelled, RunControl
+from scr.throttle import AuditCancelled, BatchControl, ProviderBusy, RunControl
 from scr.tweet_text import compact_text, prompt_line
 
 
@@ -131,6 +131,11 @@ def normalize_provider(provider: str | None = None) -> str:
     return raw
 
 
+def _main_only(provider: str, value):
+    """LLM_* overrides describe the main AI, so they must not leak into its backups."""
+    return value if provider == normalize_provider() else type(value)()
+
+
 def resolve_api_key(provider: str | None = None, explicit_key: str | None = None) -> str:
     if explicit_key and explicit_key.strip():
         return explicit_key.strip()
@@ -144,7 +149,7 @@ def resolve_api_key(provider: str | None = None, explicit_key: str | None = None
         "anthropic": settings.anthropic_api_key,
         "ollama": "",
     }
-    return (key_map.get(prov) or settings.llm_api_key or "").strip()
+    return (key_map.get(prov) or _main_only(prov, settings.llm_api_key)).strip()
 
 
 def resolve_model(provider: str | None = None, explicit_model: str | None = None) -> str:
@@ -152,18 +157,19 @@ def resolve_model(provider: str | None = None, explicit_model: str | None = None
         return explicit_model.strip()
     prov = normalize_provider(provider)
     if prov == "gemini":
-        return (settings.llm_model or settings.gemini_model or "gemini-3.5-flash-lite").strip()
+        return (_main_only(prov, settings.llm_model) or settings.gemini_model or "gemini-3.5-flash-lite").strip()
     meta = PROVIDER_DEFAULTS.get(prov)
     default_model = str(meta["default_model"]) if meta else ""
-    return (settings.llm_model or default_model).strip()
+    return (_main_only(prov, settings.llm_model) or default_model).strip()
 
 
 def resolve_run_limits(provider: str | None = None) -> tuple[int, int, int]:
     """Return (parallel requests, tweets per request, tokens per minute) for a provider."""
-    meta = PROVIDER_DEFAULTS.get(normalize_provider(provider), {})
-    concurrency = settings.llm_concurrency or int(meta.get("concurrency", 1))
-    batch_size = settings.llm_batch_size or int(meta.get("batch_size", 50))
-    tokens_per_minute = settings.llm_tokens_per_minute or int(meta.get("tokens_per_minute", 0))
+    prov = normalize_provider(provider)
+    meta = PROVIDER_DEFAULTS.get(prov, {})
+    concurrency = _main_only(prov, settings.llm_concurrency) or int(meta.get("concurrency", 1))
+    batch_size = _main_only(prov, settings.llm_batch_size) or int(meta.get("batch_size", 50))
+    tokens_per_minute = _main_only(prov, settings.llm_tokens_per_minute) or int(meta.get("tokens_per_minute", 0))
     return max(1, min(concurrency, MAX_CONCURRENCY)), max(1, min(batch_size, 100)), max(0, tokens_per_minute)
 
 
@@ -217,10 +223,11 @@ class BatchNeedsSplitting(Exception):
 
 def _generation_params(provider: str, model: str) -> dict[str, object]:
     """Pick the cheapest settings each model accepts for simple classification."""
-    effort = settings.llm_reasoning_effort
+    effort = _main_only(provider, settings.llm_reasoning_effort)
     base_model = model.split("/")[-1]
     is_openai_reasoning = re.match(r"(gpt-[5-9]|o\d)", base_model) is not None
-    default_effort = "none" if base_model.startswith("gpt-6-luna") else "low"
+    is_qwen = base_model.startswith("qwen")
+    default_effort = "none" if is_qwen or base_model.startswith("gpt-6-luna") else "low"
 
     if provider == "openai" and is_openai_reasoning:
         params: dict[str, object] = {
@@ -233,12 +240,14 @@ def _generation_params(provider: str, model: str) -> dict[str, object]:
         return params
 
     params = {"max_tokens": MAX_OUTPUT_TOKENS, "temperature": 0.1}
-    if provider == "groq" and base_model.startswith("gpt-oss"):
+    if provider == "groq" and is_qwen:
+        params["reasoning_effort"] = effort or default_effort
+    elif provider == "groq" and base_model.startswith("gpt-oss"):
         params["reasoning_effort"] = effort or "low"
         params["max_tokens"] = MAX_OUTPUT_TOKENS + 1000  # leaves room for reasoning
     elif provider == "openrouter":
         params["usage"] = {"include": True}
-        if is_openai_reasoning or base_model.startswith("gpt-oss"):
+        if is_qwen or is_openai_reasoning or base_model.startswith("gpt-oss"):
             params["reasoning"] = {"effort": effort or default_effort}
     return params
 
@@ -254,17 +263,20 @@ def _endpoint_for(provider: str, api_key: str) -> str:
         raise ValueError(
             f"API key for '{provider}' is not configured. Add it to .env or enter one in the UI."
         )
-    return (settings.llm_base_url or str(meta["base_url"])).rstrip("/")
+    return (_main_only(provider, settings.llm_base_url) or str(meta["base_url"])).rstrip("/")
 
 
 def _post_with_retries(
-    provider: str, endpoint: str, headers: dict, body: dict, chars: int, max_retries: int, control: RunControl
+    provider: str, endpoint: str, headers: dict, body: dict, chars: int, max_retries: int,
+    control: RunControl | BatchControl,
 ) -> dict:
+    if control.quick:
+        max_retries = min(max_retries, 2)
     for attempt in range(max_retries):
         can_retry = attempt < max_retries - 1
         control.before_request(control.estimate_tokens(chars))
         try:
-            resp = _session.post(endpoint, headers=headers, json=body, timeout=60)
+            resp = _session.post(endpoint, headers=headers, json=body, timeout=30 if control.quick else 60)
         except (requests.ConnectionError, requests.Timeout) as exc:
             if not can_retry:
                 raise
@@ -304,7 +316,7 @@ def _call_anthropic(
     system_instruction: str,
     prompt: str,
     max_retries: int = 6,
-    control: RunControl | None = None,
+    control: RunControl | BatchControl | None = None,
 ) -> str:
     control = control or RunControl()
     body: dict[str, object] = {
@@ -314,8 +326,8 @@ def _call_anthropic(
         "system": [{"type": "text", "text": system_instruction, "cache_control": {"type": "ephemeral"}}],
         "messages": [{"role": "user", "content": prompt}],
     }
-    if settings.llm_reasoning_effort:
-        body["output_config"] = {"effort": settings.llm_reasoning_effort}
+    if effort := _main_only("anthropic", settings.llm_reasoning_effort):
+        body["output_config"] = {"effort": effort}
     elif model.startswith("claude-haiku-5-5"):
         body["thinking"] = {"type": "disabled"}
     else:
@@ -356,7 +368,7 @@ def _call_openai_compatible(
     prompt: str,
     max_retries: int = 6,
     use_json_mode: bool = True,
-    control: RunControl | None = None,
+    control: RunControl | BatchControl | None = None,
 ) -> str:
     endpoint = f"{_endpoint_for(provider, api_key)}/chat/completions"
     control = control or RunControl()
@@ -528,10 +540,11 @@ def _words(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.lower()))
 
 
-def complete_json(system_instruction: str, prompt: str, control: RunControl) -> str:
-    """Ask the configured model for one JSON reply."""
-    provider = normalize_provider()
-    model, key = resolve_model(provider), resolve_api_key(provider)
+def complete_json(
+    system_instruction: str, prompt: str, control: RunControl | BatchControl, provider: str, model: str
+) -> str:
+    """Ask one model for a JSON reply."""
+    key = resolve_api_key(provider)
     if provider == "gemini":
         reply = get_client().models.generate_content(
             model=model,
@@ -581,7 +594,7 @@ def evaluate_tweet_batch(
     api_key: str | None = None,
     provider: str | None = None,
     model: str | None = None,
-    control: RunControl | None = None,
+    control: RunControl | BatchControl | None = None,
     about: str = "",
     custom: CustomRules | None = None,
 ) -> dict[str, AuditResult]:
@@ -724,11 +737,12 @@ def evaluate_tweet_batch(
                     continue
                 fallback = _fallback_result("validation_error", ve)
                 return {str(t.id): fallback for t in tweets}
-            except (ValueError, AuditCancelled):
+            except (ValueError, AuditCancelled, ProviderBusy):
                 raise
             except BatchNeedsSplitting as e:
                 if len(tweets) == 1:
-                    return {str(tweets[0].id): _fallback_result("api_error", e)}
+                    # About this tweet, not the AI, so it must not look like an outage.
+                    return {str(tweets[0].id): _fallback_result("validation_error", e)}
                 middle = len(tweets) // 2
                 logger.warning(f"{_describe(e)} Splitting the batch of {len(tweets)} in two.")
                 halves: dict[str, AuditResult] = {}
@@ -780,6 +794,7 @@ def evaluate_tweet_batch(
         except APIError as e:
             if _is_rate_limit_error(e) and attempt < max_retries - 1:
                 wait_time = 25 * (attempt + 1)
+                # Raises ProviderBusy instead of waiting when a backup is free.
                 logger.warning(f"Rate limit hit on batch. Waiting for {wait_time}s before retry...")
                 control.rate_limited(wait_time)
                 continue

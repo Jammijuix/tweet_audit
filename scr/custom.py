@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from scr import voice
 from scr.accounts import current_user
 from scr.db import User
-from scr.evaluator import complete_json, is_provider_configured
+from scr.gateway import complete_json, routes
 from scr.models import CustomRules
 from scr.throttle import RunControl
 
@@ -78,7 +78,7 @@ def understand_wish(text: str) -> CustomRules:
 async def make_rules(wish: Wish, user: User = Depends(current_user)) -> CustomRules:
     if not wish.text.strip():
         raise HTTPException(status_code=400, detail="Tell us which tweets you want to find.")
-    if not is_provider_configured():
+    if not routes():
         raise HTTPException(status_code=503, detail="The AI service is not set up yet.")
     _limit_requests(user)
     try:
