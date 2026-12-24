@@ -11,12 +11,13 @@ const INTRO_MS = 2200;
 
 interface ArchiveCardProps {
   summary: ArchiveSummary;
+  chosenCount: number; // tweets inside the chosen dates
   disabled: boolean;
   onClear: () => void;
 }
 
 /** Shows the counts briefly after upload, then closes. Hover, tap or press Enter to see them again. */
-export function ArchiveCard({ summary, disabled, onClear }: ArchiveCardProps) {
+export function ArchiveCard({ summary, chosenCount, disabled, onClear }: ArchiveCardProps) {
   const [intro, setIntro] = useState(true);
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -28,7 +29,8 @@ export function ArchiveCard({ summary, disabled, onClear }: ArchiveCardProps) {
   }, []);
 
   const details: Array<[string, string]> = [
-    ["Posts", summary.originalCount.toLocaleString()],
+    ["All posts", summary.originalCount.toLocaleString()],
+    ["In your dates", chosenCount.toLocaleString()],
     ["Retweets", summary.retweetCount.toLocaleString()],
     ["Replies", summary.replyCount.toLocaleString()],
     [

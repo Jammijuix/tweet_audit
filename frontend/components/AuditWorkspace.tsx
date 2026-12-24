@@ -298,21 +298,19 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     };
   }, [activeArchiveKey, resultsId, reloadCount]);
 
-  const filteredTweetsInRange = useMemo(() => {
-    if (originalTweets.length === 0) return [];
-    const startMs = startDate ? Date.parse(`${startDate}T00:00:00.000Z`) : Number.NEGATIVE_INFINITY;
-    const endMs = endDate ? Date.parse(`${endDate}T23:59:59.999Z`) : Number.POSITIVE_INFINITY;
+  const tweetsInRange = useMemo(() => {
+    const { earliestDateIso, latestDateIso } = archiveSummary ?? {};
+    // Tweets without a date can only belong to the whole archive.
+    if (!startDate || !endDate || (startDate === earliestDateIso && endDate === latestDateIso)) return originalTweets;
+    const startMs = Date.parse(`${startDate}T00:00:00`);
+    const endMs = Date.parse(`${endDate}T23:59:59.999`);
+    return originalTweets.filter((t) => t.timestampMs > 0 && t.timestampMs >= startMs && t.timestampMs <= endMs);
+  }, [originalTweets, archiveSummary, startDate, endDate]);
 
-    return originalTweets.filter((t) => {
-      if (t.timestampMs > 0) {
-        if (t.timestampMs < startMs || t.timestampMs > endMs) return false;
-      }
-      if (skipLinkOnly && BARE_TCO_REGEX.test(t.full_text.trim())) {
-        return false;
-      }
-      return true;
-    });
-  }, [originalTweets, startDate, endDate, skipLinkOnly]);
+  const filteredTweetsInRange = useMemo(
+    () => (skipLinkOnly ? tweetsInRange.filter((t) => !BARE_TCO_REGEX.test(t.full_text.trim())) : tweetsInRange),
+    [tweetsInRange, skipLinkOnly]
+  );
 
   const remainingTweetsToAudit = useMemo(() => {
     if (!skipAlreadyAudited) return filteredTweetsInRange;
@@ -681,9 +679,11 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
                     ? "Check my tweets"
                     : needsWish
                       ? "Say what you want first"
-                    : plannedCount === 0 && hasRun
+                    : filteredTweetsInRange.length === 0
+                      ? "No tweets to check"
+                    : remainingTweetsToAudit.length === 0
                       ? "Every tweet is checked"
-                      : `Check ${plannedCount.toLocaleString()} tweets`}
+                      : `Check ${plannedCount.toLocaleString()} ${plannedCount === 1 ? "tweet" : "tweets"}`}
                 </button>
             );
 
@@ -716,6 +716,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
           <aside className={`space-y-3 lg:sticky lg:top-[72px] ${isPanelOpen ? "" : "hidden"}`}>
               <UploadDropzone
                 summary={archiveSummary}
+                chosenCount={tweetsInRange.length}
                 extractingStatus={extractingStatus}
                 error={fileError}
                 disabled={isAuditing}
@@ -740,7 +741,9 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
                   setStartDate(s);
                   setEndDate(e);
                 }}
-                rangeCount={filteredTweetsInRange.length}
+                rangeTotal={tweetsInRange.length}
+                linkOnlyCount={tweetsInRange.length - filteredTweetsInRange.length}
+                alreadyCheckedCount={filteredTweetsInRange.length - remainingTweetsToAudit.length}
                 savedAuditedCount={auditedIds.size}
                 skipAlreadyAudited={skipAlreadyAudited}
                 onToggleSkipAlreadyAudited={setSkipAlreadyAudited}

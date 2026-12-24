@@ -7,6 +7,7 @@ import { ArchiveCard } from "./ArchiveCard";
 
 interface UploadDropzoneProps {
   summary: ArchiveSummary | null;
+  chosenCount: number;
   extractingStatus: string;
   error: string;
   disabled: boolean;
@@ -16,6 +17,7 @@ interface UploadDropzoneProps {
 
 export function UploadDropzone({
   summary,
+  chosenCount,
   extractingStatus,
   error,
   disabled,
@@ -86,7 +88,7 @@ export function UploadDropzone({
           </p>
         </div>
       ) : (
-        <ArchiveCard key={summary.archiveKey} summary={summary} disabled={disabled} onClear={onClearFile} />
+        <ArchiveCard key={summary.archiveKey} summary={summary} chosenCount={chosenCount} disabled={disabled} onClear={onClearFile} />
       )}
 
       {error && (

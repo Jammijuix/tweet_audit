@@ -85,7 +85,7 @@ export function CustomPersona({ wish, onChange, voiceAvailable, disabled }: Cust
         </p>
       ) : (
         <p className="text-xs text-[var(--text-muted)]">
-          For example: find tweets where I argue about politics, but leave my football jokes
+          Say it any way you like
         </p>
       )}
     </div>

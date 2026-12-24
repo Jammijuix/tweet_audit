@@ -135,7 +135,7 @@ The [`Dockerfile`](Dockerfile) builds the website and backend into one app, and 
 
 1. Create a free Postgres database at [Neon](https://neon.com) and copy its connection string.
 2. In [Render](https://render.com), choose **New > Blueprint** and pick your copy of this repository.
-3. Fill in `DATABASE_URL`, `OPENAI_API_KEY`, and an `INVITE_CODE` to share with the people you invite. Add `GROQ_API_KEY` if you want Groq to handle voice notes.
+3. Fill in `DATABASE_URL`, `OPENAI_API_KEY`, and an `INVITE_CODE` to share with the people you invite. The OpenAI key also handles voice notes. Groq (`GROQ_API_KEY`) is used for them only when there is no OpenAI key.
 4. For password reset emails, verify a sender address at [Brevo](https://www.brevo.com), then fill in `BREVO_API_KEY` and `EMAIL_FROM`.
 
 The free plan sleeps when nobody is visiting, so the first visit after a break is slow.
@@ -182,6 +182,7 @@ tweet_audit/
 │   │   ├── ArchiveCard.tsx       Summary of the uploaded archive
 │   │   ├── SeenBeforeNotice.tsx  Notice for archives checked before
 │   │   ├── AuditConfigPanel.tsx  Scan settings
+│   │   ├── MonthRange.tsx        Month and year picker
 │   │   ├── CustomPersona.tsx     Custom option
 │   │   ├── WishBox.tsx           Box for typing or talking
 │   │   ├── ResultsDashboard.tsx  Flagged tweets
@@ -198,6 +199,7 @@ tweet_audit/
 │       ├── archivePreview.ts     Opens the .zip and reads the tweets
 │       ├── custom.ts             Saves custom requests in the browser
 │       ├── useVoiceNote.ts       Records voice notes
+│       ├── liveWords.ts          Shows the words while you speak
 │       ├── exports.ts            CSV and full report
 │       ├── categories.ts         Names and colours of each problem type
 │       ├── types.ts              Shared types
@@ -215,6 +217,7 @@ tweet_audit/
 ├── docs/                         Pictures in this README
 ├── Dockerfile                    Builds the website and backend into one app
 ├── render.yaml                   Hosting setup for Render
+├── share.sh                      Runs the whole app on one port to share it
 ├── requirements.txt              Python packages
 ├── config.example.json           Example settings file from the first version
 ├── .env.example                  Every setting, ready to copy
