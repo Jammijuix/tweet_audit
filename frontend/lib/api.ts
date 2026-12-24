@@ -91,8 +91,27 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   return response;
 }
 
+/** Shared links and phone networks sometimes lose a request, which would leave a button spinning.
+ *  So give up on a silent one and ask again, only where asking twice is harmless. */
+const RETRY_AFTER_MS = 12_000;
+const GIVE_UP_AFTER_MS = 90_000; // free hosting can take about a minute to wake
+
+async function fetchWithRetry(path: string, init: RequestInit): Promise<Response> {
+  const canRepeat = init.method === "GET" || path === "/api/auth/login";
+  if (!canRepeat) return apiFetch(path, init);
+  for (const wait of [RETRY_AFTER_MS, GIVE_UP_AFTER_MS]) {
+    const signal = AbortSignal.timeout(wait);
+    try {
+      return await apiFetch(path, { ...init, signal });
+    } catch (err: unknown) {
+      if (!signal.aborted) throw err;
+    }
+  }
+  throw new Error("The server is not answering. Check your connection and try again.");
+}
+
 export async function apiJson<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-  const response = await apiFetch(path, {
+  const response = await fetchWithRetry(path, {
     method,
     ...(body === undefined
       ? {}

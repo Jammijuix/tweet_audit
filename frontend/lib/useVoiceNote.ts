@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api";
+import { startLiveWords } from "./liveWords";
 
 const MAX_MS = 120_000;
 const SAMPLE_MS = 60;
 /** How long a pause means the person has finished talking. */
-const SILENCE_MS = 2_500;
+const SILENCE_MS = 3_500;
 
 interface VoiceNoteOptions {
-  /** `send` is true when the person pressed send instead of stop. */
-  onText: (text: string, send: boolean) => void;
+  /** The words so far, while the person is still talking. */
+  onWords: (text: string) => void;
+  /** The finished note. */
+  onText: (text: string) => void;
   onError: (message: string) => void;
   /** Called many times a second with the loudness, from 0 to 1. */
   onLevel: (level: number) => void;
@@ -21,12 +24,11 @@ function startProblem(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** Records a voice note, stops by itself when the person stops talking, and hands back the words. */
+/** Shows words while someone talks, stops by itself when they stop, and hands back the finished note. */
 export function useVoiceNote(options: VoiceNoteOptions) {
   const [status, setStatus] = useState<"idle" | "starting" | "recording" | "writing">("idle");
   const optionsRef = useRef(options);
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const sendRef = useRef(false);
   const cleanUpRef = useRef<() => void>(() => {});
   const isGoneRef = useRef(false);
 
@@ -42,13 +44,11 @@ export function useVoiceNote(options: VoiceNoteOptions) {
     };
   }, []);
 
-  const finish = useCallback((send: boolean) => {
-    if (recorderRef.current?.state !== "recording") return;
-    sendRef.current = send;
-    recorderRef.current.stop();
+  const finish = useCallback(() => {
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
   }, []);
 
-  const transcribe = async (audio: Blob) => {
+  const writeDown = async (audio: Blob, guess: string) => {
     setStatus("writing");
     try {
       const response = await apiFetch("/api/custom/transcribe", {
@@ -57,9 +57,11 @@ export function useVoiceNote(options: VoiceNoteOptions) {
         body: audio,
       });
       const { text } = (await response.json()) as { text: string };
-      if (!isGoneRef.current) optionsRef.current.onText(text, sendRef.current);
+      if (!isGoneRef.current) optionsRef.current.onText(text);
     } catch (err: unknown) {
-      if (!isGoneRef.current) optionsRef.current.onError(err instanceof Error ? err.message : String(err));
+      if (isGoneRef.current) return;
+      if (guess) optionsRef.current.onText(guess); // the live words are better than losing the note
+      else optionsRef.current.onError(err instanceof Error ? err.message : String(err));
     } finally {
       setStatus("idle");
     }
@@ -76,7 +78,9 @@ export function useVoiceNote(options: VoiceNoteOptions) {
       audioContext = new AudioContext(); // made during the click, as iPhones require
       const context = audioContext;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      let stopLive = () => {};
       cleanUpRef.current = () => {
+        stopLive();
         stream.getTracks().forEach((track) => track.stop());
         void context.close().catch(() => {});
         cleanUpRef.current = () => {};
@@ -85,13 +89,20 @@ export function useVoiceNote(options: VoiceNoteOptions) {
 
       const analyser = context.createAnalyser();
       analyser.fftSize = 1024;
-      context.createMediaStreamSource(stream).connect(analyser);
+      const source = context.createMediaStreamSource(stream);
+      source.connect(analyser);
       const samples = new Uint8Array(analyser.fftSize);
 
       const recorder = new MediaRecorder(stream);
       const parts: Blob[] = [];
       const startedAt = Date.now();
       let lastHeardAt = 0;
+      let guess = "";
+      stopLive = startLiveWords(context, source, (words) => {
+        guess = words;
+        lastHeardAt = Date.now(); // new words also mean they are still talking
+        if (!isGoneRef.current && recorder.state === "recording") optionsRef.current.onWords(words);
+      });
       let background = 1;
       const timer = window.setInterval(() => {
         analyser.getByteTimeDomainData(samples);
@@ -103,14 +114,14 @@ export function useVoiceNote(options: VoiceNoteOptions) {
         const now = Date.now();
         if (loudness > Math.max(0.015, background * 3)) lastHeardAt = now;
         const hasStoppedTalking = lastHeardAt > 0 && now - lastHeardAt > SILENCE_MS;
-        if (hasStoppedTalking || now - startedAt > MAX_MS) finish(false);
+        if (hasStoppedTalking || now - startedAt > MAX_MS) finish();
       }, SAMPLE_MS);
 
       recorder.ondataavailable = (event) => parts.push(event.data);
       recorder.onstop = () => {
         window.clearInterval(timer);
         cleanUpRef.current();
-        if (!isGoneRef.current) void transcribe(new Blob(parts, { type: recorder.mimeType || "audio/webm" }));
+        if (!isGoneRef.current) void writeDown(new Blob(parts, { type: recorder.mimeType || "audio/webm" }), guess);
       };
       recorderRef.current = recorder;
       recorder.start();

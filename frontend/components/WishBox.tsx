@@ -18,19 +18,20 @@ interface WishBoxProps {
   disabled: boolean;
 }
 
-/** One box for typing or talking. It grows with the words, and shows a live wave while listening. */
+/** One box for typing or talking. Words appear while someone speaks, and are sent when they stop. */
 export function WishBox({ text, onChangeText, onSend, onError, isSending, voiceAvailable, disabled }: WishBoxProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const waveRef = useRef<HTMLDivElement>(null);
   const levelsRef = useRef<number[]>([]);
+  const typedRef = useRef(""); // what was in the box before they started talking
 
+  const withTyped = (said: string) => [typedRef.current, said].filter(Boolean).join(" ").slice(0, MAX_LENGTH);
   const { status, start, finish } = useVoiceNote({
     onError,
-    onText: (said, send) => {
-      const joined = (text.trim() ? `${text.trim()} ${said}` : said).slice(0, MAX_LENGTH);
-      onChangeText(joined);
-      if (send) onSend(joined);
-      else textareaRef.current?.focus();
+    onWords: (said) => onChangeText(withTyped(said)),
+    onText: (said) => {
+      onChangeText(withTyped(said));
+      onSend(withTyped(said));
     },
     // Drawn straight onto the page, because this runs many times a second.
     onLevel: (level) => {
@@ -52,6 +53,7 @@ export function WishBox({ text, onChangeText, onSend, onError, isSending, voiceA
     if (!box) return;
     box.style.height = "auto";
     box.style.height = `${box.scrollHeight}px`;
+    if (isRecording) box.scrollTop = box.scrollHeight; // keep the newest words in view
   }, [text, isRecording]);
 
   return (
@@ -63,6 +65,7 @@ export function WishBox({ text, onChangeText, onSend, onError, isSending, voiceA
         rows={1}
         maxLength={MAX_LENGTH}
         disabled={disabled || isBusy}
+        readOnly={isRecording}
         onChange={(e) => onChangeText(e.target.value)}
         onKeyDown={(e) => {
           // On phones the Return key adds a line, as people expect there.
@@ -83,47 +86,36 @@ export function WishBox({ text, onChangeText, onSend, onError, isSending, voiceA
               ))}
             </div>
           ) : status === "writing" ? (
-            "Writing it down"
+            "Correcting the words"
           ) : (
-            isSending && "Reading it"
+            isSending && "Filling in your points"
           )}
         </div>
-        {isRecording ? (
+        {voiceAvailable && !isRecording && (
           <button
             type="button"
-            aria-label="Stop"
-            title="Stop"
-            onClick={() => finish(false)}
-            className={`${ROUND} bg-[var(--surface-raised)] text-[var(--text-primary)]`}
+            aria-label="Speak"
+            title="Speak. We never save recordings"
+            disabled={disabled || isBusy || status === "starting"}
+            onClick={() => {
+              levelsRef.current = [];
+              typedRef.current = text.trim();
+              void start();
+            }}
+            className={`${ROUND} text-[var(--text-secondary)] hover:bg-[var(--surface-raised)] hover:text-[var(--text-primary)] disabled:opacity-40`}
           >
-            <Square className="h-3 w-3 fill-current" />
+            <Mic className="h-[18px] w-[18px]" strokeWidth={1.5} />
           </button>
-        ) : (
-          voiceAvailable && (
-            <button
-              type="button"
-              aria-label="Speak"
-              title="Speak. We never save recordings"
-              disabled={disabled || isBusy || status === "starting"}
-              onClick={() => {
-                levelsRef.current = [];
-                void start();
-              }}
-              className={`${ROUND} text-[var(--text-secondary)] hover:bg-[var(--surface-raised)] hover:text-[var(--text-primary)] disabled:opacity-40`}
-            >
-              <Mic className="h-[18px] w-[18px]" strokeWidth={1.5} />
-            </button>
-          )
         )}
         <button
           type="button"
-          aria-label="Send"
-          title="Send"
+          aria-label={isRecording ? "Done talking" : "Send"}
+          title={isRecording ? "Done talking" : "Send"}
           disabled={disabled || isBusy || (!isRecording && !text.trim())}
-          onClick={() => (isRecording ? finish(true) : onSend(text))}
+          onClick={() => (isRecording ? finish() : onSend(text))}
           className={`${ROUND} bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-[var(--accent-ink)] disabled:opacity-30`}
         >
-          {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" strokeWidth={2} />}
+          {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : isRecording ? <Square className="h-3 w-3 fill-current" /> : <ArrowUp className="h-4 w-4" strokeWidth={2} />}
         </button>
       </div>
     </div>

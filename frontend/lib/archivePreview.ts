@@ -34,8 +34,10 @@ export function formatTweetDate(value: string): string {
   }).format(parsed);
 }
 
+/** The day in the person's own time zone, so it matches the dates shown on their tweets. */
 export function toIsoDate(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
+  const d = new Date(ms);
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
 }
 
 export function addYearsIso(isoDate: string, years: number): string {

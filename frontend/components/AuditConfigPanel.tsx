@@ -9,6 +9,7 @@ import { CARD, INPUT } from "@/lib/ui";
 import { Field } from "./AuthScreen";
 import { Collapse } from "./Collapse";
 import { CustomPersona } from "./CustomPersona";
+import { MonthRange } from "./MonthRange";
 
 interface AuditConfigPanelProps {
   open: boolean;
@@ -25,7 +26,9 @@ interface AuditConfigPanelProps {
   earliestDate: string | null;
   latestDate: string | null;
   onChangeDateRange: (start: string, end: string) => void;
-  rangeCount: number;
+  rangeTotal: number;
+  linkOnlyCount: number;
+  alreadyCheckedCount: number;
   savedAuditedCount: number;
   skipAlreadyAudited: boolean;
   onToggleSkipAlreadyAudited: (val: boolean) => void;
@@ -58,7 +61,9 @@ export function AuditConfigPanel({
   earliestDate,
   latestDate,
   onChangeDateRange,
-  rangeCount,
+  rangeTotal,
+  linkOnlyCount,
+  alreadyCheckedCount,
   savedAuditedCount,
   skipAlreadyAudited,
   onToggleSkipAlreadyAudited,
@@ -72,6 +77,7 @@ export function AuditConfigPanel({
   disabled,
 }: AuditConfigPanelProps) {
   const [showCustom, setShowCustom] = useState(false);
+  const [wholeYear, setWholeYear] = useState(true);
   const persona = PERSONAS.find((p) => p.id === selectedPersona) ?? PERSONAS[0];
 
   const ranges =
@@ -88,6 +94,12 @@ export function AuditConfigPanel({
       : [];
   const matching = showCustom ? undefined : ranges.find((r) => r.start === startDate && r.end === endDate);
   const customOpen = ranges.length > 0 && !matching;
+
+  const toCheck = rangeTotal - linkOnlyCount - alreadyCheckedCount;
+  const skipped = [
+    linkOnlyCount > 0 && `${linkOnlyCount.toLocaleString()} only a link`,
+    alreadyCheckedCount > 0 && `${alreadyCheckedCount.toLocaleString()} already checked`,
+  ].filter(Boolean);
 
   const rangeButton = (active: boolean) =>
     `h-9 rounded-[6px] text-xs transition-colors duration-150 cursor-pointer disabled:opacity-40 ${
@@ -108,7 +120,7 @@ export function AuditConfigPanel({
           <span className="font-medium">{open ? "Scan settings" : persona.label}</span>
           {!open && startDate && (
             <span className="text-[var(--text-muted)] tabular-nums">
-              {` · ${startDate.slice(0, 4)}–${endDate.slice(0, 4)}`}
+              {` · ${startDate.slice(0, 4)}${endDate.slice(0, 4) === startDate.slice(0, 4) ? "" : `–${endDate.slice(0, 4)}`}`}
             </span>
           )}
         </span>
@@ -168,40 +180,33 @@ export function AuditConfigPanel({
             <button
               type="button"
               aria-pressed={customOpen}
-              onClick={() => setShowCustom(true)}
+              onClick={() => {
+                if (!customOpen) setWholeYear(true);
+                setShowCustom(true);
+              }}
               className={rangeButton(customOpen)}
             >
               Custom
             </button>
           </div>
-          {customOpen && (
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <input
-                type="date"
-                aria-label="From"
-                value={startDate}
-                min={earliestDate ?? undefined}
-                max={latestDate ?? undefined}
-                onChange={(e) => {
-                  const start = e.target.value;
-                  if (start) onChangeDateRange(start, endDate < start ? (latestDate ?? start) : endDate);
-                }}
-                className={`${INPUT} min-w-0 px-2`}
-              />
-              <input
-                type="date"
-                aria-label="To"
-                value={endDate}
-                min={startDate}
-                max={latestDate ?? undefined}
-                onChange={(e) => {
-                  const end = e.target.value;
-                  if (end) onChangeDateRange(startDate, end < startDate ? startDate : end);
-                }}
-                className={`${INPUT} min-w-0 px-2`}
-              />
-            </div>
+          {customOpen && earliestDate && latestDate && (
+            <MonthRange
+              startDate={startDate}
+              endDate={endDate}
+              earliestDate={earliestDate}
+              latestDate={latestDate}
+              onChange={onChangeDateRange}
+              wholeYear={wholeYear}
+              onPickExact={() => setWholeYear(false)}
+            />
           )}
+          <p aria-live="polite" className="pt-1 text-[13px] tabular-nums">
+            <span className="font-medium">{rangeTotal.toLocaleString()}</span>
+            {` ${rangeTotal === 1 ? "tweet" : "tweets"} in these dates`}
+            {skipped.length > 0 && (
+              <span className="block text-xs text-[var(--text-muted)]">Skipping {skipped.join(", ")}</span>
+            )}
+          </p>
         </fieldset>
       )}
 
@@ -213,7 +218,7 @@ export function AuditConfigPanel({
             onChange={(e) => onChangeLimit(Number(e.target.value))}
             className={INPUT}
           >
-            <option value={0}>{rangeCount > 0 ? `All ${rangeCount.toLocaleString()}` : "All"}</option>
+            <option value={0}>{toCheck > 0 ? `All ${toCheck.toLocaleString()}` : "All"}</option>
             {LIMIT_OPTIONS.map((count) => (
               <option key={count} value={count}>
                 First {count.toLocaleString()}
