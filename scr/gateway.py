@@ -44,6 +44,7 @@ class Route:
     active: int = 0
     failures: int = 0
     rest_until: float = 0.0
+    problem: str = ""  # why it is resting, for the admin page
 
     def __post_init__(self):
         self.limit = self.most
@@ -122,6 +123,7 @@ def _borrow(tried: set[Route], control: RunControl) -> Iterator[tuple[Route, boo
 def _worked(route: Route) -> None:
     with _lock:
         route.failures = 0
+        route.problem = ""
         route.limit = min(route.limit + 1, route.most)
 
 
@@ -131,11 +133,29 @@ def _was_busy(route: Route) -> None:
     logger.warning("%s is busy, so the next AI is helping.", route.model)
 
 
+def wake(provider: str) -> None:
+    """Use an AI again at once, because credit was just added."""
+    with _lock:
+        for route in _routes:
+            if route.provider == provider:
+                route.failures, route.rest_until, route.problem = 0, 0.0, ""
+
+
+def _problem(reason: str) -> str:
+    text = reason.lower()
+    if any(sign in text for sign in ("insufficient_quota", "spend_limit", "(402)", "credit balance", "more credits")):
+        return "Out of credit"
+    if "(401)" in text or "(403)" in text:
+        return "Key refused"
+    return "Not answering"
+
+
 def _failed(route: Route, reason: str) -> None:
     with _lock:
         if time.monotonic() >= route.rest_until:  # calls that fail together count once
             rest = min(FIRST_REST_SECONDS * 2 ** min(route.failures, 10), LONGEST_REST_SECONDS)
             route.failures += 1
+            route.problem = _problem(reason)
             route.rest_until = time.monotonic() + rest
     logger.error("%s failed: %s", route.model, reason)
 

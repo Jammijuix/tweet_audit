@@ -18,6 +18,7 @@ from scr.evaluator import (
     resolve_model,
     resolve_run_limits,
 )
+from scr import usage
 from scr.models import BatchTweetInput
 from scr.persona import AUDIT_PERSONAS
 from scr.throttle import RunControl
@@ -82,12 +83,13 @@ def main(args: list[str]) -> None:
         sys.exit(f"Unknown set or persona: {', '.join(sorted(unknown))}")
     provider = normalize_provider()
     print(f"{provider} / {resolve_model(provider)}")
-    control = RunControl()
+    control = RunControl(kind="test")
     for name in sets:
         if name == "profiles":
             check_profiles(control)
         else:
             check_set(name, personas, control)
+    usage.save()  # so the admin page counts tests too
     print(f"\nUsage: {control.usage()}")
 
 

@@ -4,16 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import { apiJson, type AdminOverview } from "@/lib/api";
 import { formatTweetDate } from "@/lib/archivePreview";
 import { CARD } from "@/lib/ui";
+import { AiSpending, money } from "./AiSpending";
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const full = new Intl.NumberFormat("en");
 const DAY_MS = 86_400_000;
 
-function money(usd: number): string {
-  return usd > 0 && usd < 0.01 ? "<$0.01" : `$${usd.toFixed(2)}`;
-}
-
-export function AdminView() {
+export function AdminView({ onRefreshMe }: { onRefreshMe: () => Promise<void> }) {
   const [data, setData] = useState<AdminOverview | null>(null);
   const [error, setError] = useState("");
 
@@ -32,16 +29,16 @@ export function AdminView() {
   }
   const t = data.totals;
   const stats = [
-    { label: "Users", value: full.format(t.users), note: `${full.format(t.active_users)} active this week` },
+    { label: "Users", value: full.format(t.users), note: `${full.format(t.new_users)} new, ${full.format(t.active_users)} active this week` },
     { label: "Scans", value: full.format(t.scans), note: `${compact.format(t.flagged)} tweets flagged` },
     { label: "Tweets checked", value: compact.format(t.tweets), note: `${full.format(t.failed)} failed` },
-    { label: "API calls", value: full.format(t.api_calls), note: "to the AI provider" },
+    { label: "API calls", value: full.format(t.api_calls), note: "to all AIs" },
     {
       label: "Tokens",
       value: compact.format(t.input_tokens + t.output_tokens),
       note: `${compact.format(t.input_tokens)} in, ${compact.format(t.output_tokens)} out`,
     },
-    { label: "AI cost", value: money(t.cost_usd), note: "estimated from list prices" },
+    { label: "AI cost", value: money(t.cost_usd), note: `${money(t.week_cost_usd)} in the last 7 days` },
   ];
 
   return (
@@ -56,6 +53,20 @@ export function AdminView() {
           </div>
         ))}
       </dl>
+
+      <AiSpending
+        ais={data.ais}
+        onChange={(ais) => {
+          setData({ ...data, ais });
+          void onRefreshMe();
+        }}
+      />
+      {t.tweets > 0 && (
+        <p className="text-xs text-[var(--text-muted)]">
+          Costs are estimates from list prices. Checking 10,000 tweets has cost about{" "}
+          {money((t.scan_cost_usd / t.tweets) * 10_000)}
+        </p>
+      )}
 
       <DailyChart days={data.days} />
 
@@ -75,10 +86,11 @@ export function AdminView() {
       />
       <Table
         title="Latest scans"
-        head={["User", "Looking for", "Checked", "Flagged", "API calls", "Tokens", "Cost", "Date"]}
+        head={["User", "Looking for", "AI", "Checked", "Flagged", "API calls", "Tokens", "Cost", "Date"]}
         rows={data.recent.map((s) => [
           s.email,
           s.persona_label,
+          s.model || "None",
           `${full.format(s.audited)} of ${full.format(s.planned)}`,
           full.format(s.flagged),
           full.format(s.api_calls),

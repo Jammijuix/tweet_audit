@@ -12,6 +12,9 @@ PRICES: dict[str, tuple[float, float, float, float]] = {
     "gemini-3.5-flash-lite": (0.30, 0.03, 0.30, 2.50),
 }
 
+# USD per minute of sound
+VOICE_PRICES = {"gpt-transcribe": 0.0045, "gpt-live-transcribe": 0.017, "whisper-large-v3": 0.111 / 60}
+
 
 def estimate_cost(model: str, fresh: int, cached: int, cache_write: int, output: int) -> float | None:
     """Return the USD cost, or None when the model's price is not listed."""

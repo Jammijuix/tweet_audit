@@ -351,6 +351,7 @@ def _call_anthropic(
         output=usage.get("output_tokens") or 0,
         cached=usage.get("cache_read_input_tokens") or 0,
         cache_write=usage.get("cache_creation_input_tokens") or 0,
+        provider="anthropic",
     )
     if data.get("stop_reason") in {"max_tokens", "refusal"}:
         raise BatchNeedsSplitting(f"anthropic stopped early ({data['stop_reason']}).")
@@ -402,6 +403,7 @@ def _call_openai_compatible(
         cached=cached,
         cache_write=cache_write,
         cost_usd=usage.get("cost") if provider == "openrouter" else None,
+        provider=provider,
     )
 
     choice = data["choices"][0]
@@ -789,6 +791,7 @@ def evaluate_tweet_batch(
                     fresh=(usage.prompt_token_count or 0) - cached,
                     output=(usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0),
                     cached=cached,
+                    provider="gemini",
                 )
             return _map_response(response.text)
         except APIError as e:

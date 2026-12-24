@@ -57,7 +57,7 @@ def _limit_requests(user: User) -> None:
 
 
 def understand_wish(text: str) -> CustomRules:
-    control = RunControl()
+    control = RunControl(kind="custom")
     raw = complete_json(UNDERSTAND_WISH, f"<wish>{text.replace('<', ' ').replace('>', ' ')}</wish>", control)
     logger.info("Custom rules usage: %s", control.usage())
     try:
@@ -106,8 +106,13 @@ def live_note(response: Response, user: User = Depends(current_user)):
 
 
 @router.post("/transcribe")
-async def transcribe_note(request: Request, user: User = Depends(current_user)):
-    """Takes the raw recording as the request body and returns the words."""
+async def transcribe_note(
+    request: Request, seconds: float = 0, live: bool = False, user: User = Depends(current_user)
+):
+    """Takes the raw recording as the request body and returns the words.
+
+    `seconds` and `live` say how long it is and whether live words were shown, which decide its cost.
+    """
     if not voice.is_available():
         raise HTTPException(status_code=503, detail="Voice notes are not set up yet. Type it instead.")
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
@@ -122,7 +127,7 @@ async def transcribe_note(request: Request, user: User = Depends(current_user)):
     if not audio:
         raise HTTPException(status_code=400, detail="We did not get any sound. Try again.")
     try:
-        text = await asyncio.to_thread(voice.transcribe, bytes(audio), content_type)
+        text = await asyncio.to_thread(voice.transcribe, bytes(audio), content_type, seconds, live)
     except voice.VoiceError as exc:
         logger.error("%s", exc)
         raise HTTPException(status_code=502, detail="We could not turn that into text. Try again, or type it.")

@@ -162,6 +162,7 @@ tweet_audit/
 │   ├── tweet_text.py             Shortens tweets before sending, to save money
 │   ├── throttle.py               Keeps scans under the AI provider's speed limits
 │   ├── pricing.py                AI prices, for the admin page
+│   ├── usage.py                  Adds up AI costs and watches the credit left
 │   ├── accounts.py               Sign up, log in, profile and password reset
 │   ├── activity.py               Scan history, allowances and admin totals
 │   ├── db.py                     Database tables
@@ -194,6 +195,7 @@ tweet_audit/
 │   │   ├── HistoryView.tsx       Past scans
 │   │   ├── ProfileView.tsx       Profile page
 │   │   ├── AdminView.tsx         Admin page
+│   │   ├── AiSpending.tsx        AI costs and credit on the admin page
 │   │   ├── Collapse.tsx          Sections that open and close
 │   │   └── useConfirm.tsx        Confirm pop-up
 │   └── lib/

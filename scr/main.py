@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from scr import accounts, activity, custom, db, gateway
+from scr import accounts, activity, custom, db, gateway, usage as ai_usage
 from scr.accounts import admin_user, current_user
 from scr.config import settings
 from scr.parser import parse_archive_bytes
@@ -43,6 +43,7 @@ SERVE_FRONTEND = settings.is_production and FRONTEND_DIR.is_dir()
 async def lifespan(_: FastAPI):
     await asyncio.to_thread(db.connect)
     yield
+    await asyncio.to_thread(ai_usage.save)
 
 
 app = FastAPI(title="TweetAudit App", lifespan=lifespan)
@@ -244,6 +245,7 @@ async def audit_tweets_stream(payload: BatchAuditRequest, user: db.User = Depend
                 activity.record_usage(scan, models[:100], usage)
             except Exception:
                 logger.exception("Could not save the usage of scan %s", scan.id)
+            ai_usage.save()
 
         def start_batches():
             limit = min(allowed, shared_limits.fair_share(shared_concurrency))

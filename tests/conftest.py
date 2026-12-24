@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 
-from scr import accounts, custom, db, gateway, main
+from scr import accounts, custom, db, gateway, main, usage
 from scr.config import settings
 
 
@@ -17,6 +17,7 @@ def _own_database(tmp_path, mocker):
     accounts._failed_logins.clear()
     accounts._reset_requests.clear()
     gateway._built_from = None  # every test starts with rested AIs
+    usage._waiting.clear()
     custom._requests.clear()
     custom._live_notes.clear()
     engine = db.connect(os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tmp_path}/test.db")

@@ -2,6 +2,7 @@
 import threading
 import time
 
+from scr import usage
 from scr.pricing import estimate_cost
 
 
@@ -77,7 +78,8 @@ class ProviderBusy(Exception):
 class RunControl:
     """Shared by all batches of one audit run."""
 
-    def __init__(self, tokens_per_minute: int = 0, gate: RateGate | None = None):
+    def __init__(self, tokens_per_minute: int = 0, gate: RateGate | None = None, kind: str = "scan"):
+        self.kind = kind  # what the money is spent on: scan, custom or test
         self.gate = gate or RateGate(tokens_per_minute)
         self.quick = False  # True when another AI can take over, so retry less and never wait
         self.models: list[str] = []
@@ -105,6 +107,7 @@ class RunControl:
         cached: int = 0,
         cache_write: int = 0,
         cost_usd: float | None = None,
+        provider: str = "",
     ) -> None:
         if cost_usd is None:
             cost_usd = estimate_cost(model, fresh, cached, cache_write, output)
@@ -118,6 +121,8 @@ class RunControl:
                 self.cost_usd = None  # unknown price: report tokens only
             else:
                 self.cost_usd += cost_usd
+        if fresh or output or cached or cache_write:
+            usage.record(self.kind, provider, model, fresh + cached + cache_write, output, cost_usd)
 
     def usage(self) -> dict:
         with self._lock:

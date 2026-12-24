@@ -9,6 +9,7 @@ export type View = "audit" | "history" | "profile" | "admin";
 interface HeaderBarProps {
   view: View;
   isAdmin: boolean;
+  needsCredit: boolean; // puts a dot on Admin
   themeMode: ThemeMode;
   isPanelOpen: boolean;
   onTogglePanel: () => void;
@@ -32,6 +33,7 @@ const THEMES: Record<ThemeMode, { next: ThemeMode; label: string; icon: typeof S
 export function HeaderBar({
   view,
   isAdmin,
+  needsCredit,
   themeMode,
   isPanelOpen,
   onTogglePanel,
@@ -77,6 +79,9 @@ export function HeaderBar({
             >
               <Icon className="hidden min-[430px]:block h-4 w-4" strokeWidth={1.5} />
               {label}
+              {id === "admin" && needsCredit && (
+                <span role="img" aria-label="AI credit is low" className="h-1.5 w-1.5 rounded-full bg-[var(--negative)]" />
+              )}
             </button>
           ))}
         </nav>
