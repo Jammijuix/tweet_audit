@@ -119,7 +119,11 @@ Open <http://localhost:3000>, create an account and choose your archive.
 | `openrouter` | `OPENROUTER_API_KEY` |
 | `ollama` | None. It runs on your own computer |
 
-Set `LLM_MODEL` to use a different model from the provider's default. Voice notes need a Groq or OpenAI key, whichever provider does the checking. [`.env.example`](.env.example) lists every setting.
+Set `LLM_MODEL` to use a different model from the provider's default.
+
+**Backups.** Set `LLM_BACKUPS` to a list such as `anthropic, openrouter:qwen/qwen3.8-27b`, and the app moves work to the next AI when one is busy, down or out of credit. It goes back by itself once the first one recovers. All of them get the same instructions, but they do not judge exactly alike, so run `python -m evals.run` on a backup before you rely on it.
+
+Voice notes need a Groq or OpenAI key, whichever provider does the checking. [`.env.example`](.env.example) lists every setting.
 
 ### Database and admin page
 
@@ -151,12 +155,14 @@ tweet_audit/
 ├── scr/                          Backend (FastAPI)
 │   ├── main.py                   Web addresses for scans, and serves the website when hosted
 │   ├── evaluator.py              Sends tweets to the AI in batches and reads its answers
+│   ├── gateway.py                Switches to another AI when one is busy or down
 │   ├── persona.py                Judging rules for each option
 │   ├── custom.py                 Turns a person's own words into scan rules
 │   ├── voice.py                  Turns voice notes into text
 │   ├── tweet_text.py             Shortens tweets before sending, to save money
 │   ├── throttle.py               Keeps scans under the AI provider's speed limits
 │   ├── pricing.py                AI prices, for the admin page
+│   ├── usage.py                  Adds up AI costs and watches the credit left
 │   ├── accounts.py               Sign up, log in, profile and password reset
 │   ├── activity.py               Scan history, allowances and admin totals
 │   ├── db.py                     Database tables
@@ -189,6 +195,7 @@ tweet_audit/
 │   │   ├── HistoryView.tsx       Past scans
 │   │   ├── ProfileView.tsx       Profile page
 │   │   ├── AdminView.tsx         Admin page
+│   │   ├── AiSpending.tsx        AI costs and credit on the admin page
 │   │   ├── Collapse.tsx          Sections that open and close
 │   │   └── useConfirm.tsx        Confirm pop-up
 │   └── lib/

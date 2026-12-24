@@ -5,12 +5,15 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 
+from scr import gateway, usage
 from scr.accounts import admin_user, current_user
 from scr.config import settings
 from scr.db import Scan, User, iso, session, utcnow
+from scr.evaluator import PROVIDER_DEFAULTS
 from scr.persona import PERSONA_LABELS
 
 router = APIRouter(prefix="/api")
+COMPANY = {"openai": "OpenAI", "anthropic": "Claude", "openrouter": "OpenRouter", "grok": "Grok"}
 
 
 class NewScan(BaseModel):
@@ -157,13 +160,59 @@ def _sums() -> list:
     return [func.coalesce(func.sum(column), 0).label(name) for name, column in _TOTALS.items()]
 
 
+class Credit(BaseModel):
+    provider: str
+    amount_usd: float | None = Field(ge=0, le=1_000_000, allow_inf_nan=False)
+
+
+@router.put("/admin/credit")
+def set_credit(form: Credit, _: User = Depends(admin_user)):
+    """Save the balance shown on an AI company's billing page. Null removes it."""
+    if form.provider not in PROVIDER_DEFAULTS:
+        raise HTTPException(status_code=400, detail="Unknown AI.")
+    usage.set_credit(form.provider, form.amount_usd)
+    if form.amount_usd:
+        gateway.wake(form.provider)
+    return {"ais": _ai_overview()}
+
+
+def _ai_overview() -> list[dict]:
+    """The AIs in the order they are used, then any others that have cost something."""
+    spending = usage.by_provider()
+    routes = gateway.routes()
+    names = list(dict.fromkeys([r.provider for r in routes] + sorted(spending)))
+    nothing = {
+        "models": [], "calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0, "unpriced_calls": 0,
+        "week_cost_usd": 0, "kinds": {}, "credit_left_usd": None, "credit_set_at": None, "days_left": None,
+        "credit_level": "unknown",
+    }
+    ais = []
+    for name in names:
+        own = [r for r in routes if r.provider == name]
+        details = spending.get(name, nothing)
+        ais.append(
+            {
+                **details,
+                "provider": name,
+                "label": COMPANY.get(name, name.title()),
+                "models": list(dict.fromkeys([r.model for r in own] + details["models"])),
+                "in_use": bool(own),
+                "problem": next((r.problem for r in own if r.problem), ""),
+                "credit_set_at": iso(details["credit_set_at"]),
+            }
+        )
+    return ais
+
+
 @router.get("/admin/overview")
 def admin_overview(_: User = Depends(admin_user)):
+    usage.save()
     now = utcnow()
     day = func.date(Scan.created_at)
     with session() as db:
         totals = db.execute(select(func.count(Scan.id).label("scans"), *_sums())).one()
         users = db.scalar(select(func.count(User.id)))
+        new_users = db.scalar(select(func.count(User.id)).where(User.created_at > now - timedelta(days=7)))
         active = db.scalar(select(func.count(User.id)).where(User.last_seen_at > now - timedelta(days=7)))
         days = db.execute(
             select(day.label("day"), func.count(Scan.id).label("scans"), *_sums())
@@ -184,8 +233,16 @@ def admin_overview(_: User = Depends(admin_user)):
         recent = db.execute(
             select(Scan, User.email).join(User, User.id == Scan.user_id).order_by(Scan.id.desc()).limit(30)
         ).all()
+    ais = _ai_overview()
+    # Scans are only part of the bill, so the totals come from every AI call.
+    spent = {
+        "api_calls": sum(ai["calls"] for ai in ais),
+        **{name: sum(ai[name] for ai in ais) for name in ("input_tokens", "output_tokens", "cost_usd", "week_cost_usd")},
+        "scan_cost_usd": totals.cost_usd,
+    }
     return {
-        "totals": {"users": users, "active_users": active, **totals._mapping},
+        "totals": {"users": users, "new_users": new_users, "active_users": active, **totals._mapping, **spent},
+        "ais": ais,
         "days": [{**row._mapping, "day": str(row.day)} for row in days],
         "users": [
             {**row._mapping, "created_at": iso(row.created_at), "last_seen_at": iso(row.last_seen_at)}

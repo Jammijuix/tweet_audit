@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
-from scr import mailer, voice
+from scr import usage, mailer, voice
 from scr.config import settings
 from scr.db import LoginSession, PasswordReset, User, session, utcnow
 
@@ -90,13 +90,16 @@ class SignUp(Login, Profile):
 def user_payload(user: User) -> dict:
     limit = settings.user_tweet_limit
     unlimited = user.is_admin or limit <= 0
-    return {
+    payload = {
         "email": user.email,
         "about": user.about,
         "is_admin": user.is_admin,
         "tweets_left": None if unlimited else max(0, limit - user.tweets_used),
         "voice_available": voice.is_available(),
     }
+    if user.is_admin:
+        payload["needs_credit"] = usage.needs_credit()
+    return payload
 
 
 def _start_session(user: User, response: Response) -> dict:

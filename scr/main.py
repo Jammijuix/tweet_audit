@@ -11,12 +11,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from scr import accounts, activity, custom, db
+from scr import accounts, activity, custom, db, gateway, usage as ai_usage
 from scr.accounts import admin_user, current_user
 from scr.config import settings
 from scr.parser import parse_archive_bytes
 from scr.evaluator import (
     ERROR_CATEGORIES,
+    MAX_CONCURRENCY,
     PROVIDER_DEFAULTS,
     evaluate_tweet,
     evaluate_tweet_batch,
@@ -42,6 +43,7 @@ SERVE_FRONTEND = settings.is_production and FRONTEND_DIR.is_dir()
 async def lifespan(_: FastAPI):
     await asyncio.to_thread(db.connect)
     yield
+    await asyncio.to_thread(ai_usage.save)
 
 
 app = FastAPI(title="TweetAudit App", lifespan=lifespan)
@@ -192,11 +194,11 @@ async def audit_tweets_stream(payload: BatchAuditRequest, user: db.User = Depend
             status_code=400,
             detail=f"{len(payload.tweets)} tweets exceeds the maximum of {MAX_STREAM_TWEETS} per request.",
         )
-    provider = normalize_provider()
-    if not is_provider_configured(provider):
+    ais = gateway.routes()
+    if not ais:
         raise HTTPException(
             status_code=400,
-            detail=f"LLM provider '{provider}' is not configured. Add its API key to .env.",
+            detail=f"LLM provider '{normalize_provider()}' is not configured. Add its API key to .env.",
         )
 
     if payload.scan_id is None:
@@ -208,14 +210,17 @@ async def audit_tweets_stream(payload: BatchAuditRequest, user: db.User = Depend
     await asyncio.to_thread(activity.reserve_tweets, user, reserved)
 
     username = payload.username.lstrip("@").strip() or "i/web"
-    concurrency, batch_size, tokens_per_minute = resolve_run_limits(provider)
+    concurrency, batch_size, _ = resolve_run_limits(ais[0].provider)
+    # One scan never runs wider than its first AI allows. Backups add room when several scans run together.
+    shared_concurrency = min(MAX_CONCURRENCY, sum(ai.most for ai in ais))
     nothing_to_judge, groups = _group_same_text(payload.tweets)
     unique = [group[0] for group in groups.values()]
     batches = iter([unique[i : i + batch_size] for i in range(0, len(unique), batch_size)])
 
     async def events():
         loop = asyncio.get_running_loop()
-        control = RunControl(gate=shared_limits.join(tokens_per_minute))
+        control = RunControl()
+        shared_limits.join()
         counts = {"audited": 0, "flagged": 0, "delete_first": 0, "failed": 0}
         finished = False
         # asyncio.to_thread shares a small pool, which would cap how many calls run at once.
@@ -234,20 +239,20 @@ async def audit_tweets_stream(payload: BatchAuditRequest, user: db.User = Depend
             pool.shutdown(wait=True, cancel_futures=True)
             shared_limits.leave()
             usage = control.usage()
-            logger.info("Audit usage: provider=%s model=%s %s", provider, resolve_model(provider), usage)
+            models = " + ".join(control.models) or ais[0].model
+            logger.info("Audit usage: model=%s %s", models, usage)
             try:
-                activity.record_usage(scan, resolve_model(provider), usage)
+                activity.record_usage(scan, models[:100], usage)
             except Exception:
                 logger.exception("Could not save the usage of scan %s", scan.id)
+            ai_usage.save()
 
         def start_batches():
-            limit = min(allowed, shared_limits.fair_share(concurrency))
+            limit = min(allowed, shared_limits.fair_share(shared_concurrency))
             while len(running) < limit and (batch := next(batches, None)) is not None:
                 future = loop.run_in_executor(
                     pool,
-                    lambda b=batch: evaluate_tweet_batch(
-                        b, payload.persona, control=control, about=user.about, custom=payload.custom
-                    ),
+                    lambda b=batch: gateway.check_batch(b, payload.persona, control, user.about, payload.custom),
                 )
                 running[future] = batch
 

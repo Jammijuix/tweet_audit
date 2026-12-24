@@ -7,6 +7,8 @@ export interface Me {
   /** Null means no limit. */
   tweets_left: number | null;
   voice_available: boolean;
+  /** Admins only: an AI is running out of credit. */
+  needs_credit?: boolean;
 }
 
 export interface ScanSummary {
@@ -34,8 +36,36 @@ export interface UsageTotals {
   cost_usd: number;
 }
 
+/** One AI company, what it has cost and what is left. */
+export interface AiAccount {
+  provider: string;
+  label: string;
+  models: string[];
+  in_use: boolean;
+  /** Why it could not be used the last time, or empty. */
+  problem: string;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  week_cost_usd: number;
+  unpriced_calls: number;
+  /** Cost by what it was spent on: scan, custom, voice or test. */
+  kinds: Record<string, number>;
+  credit_left_usd: number | null;
+  credit_set_at: string | null;
+  days_left: number | null;
+  credit_level: "unknown" | "ok" | "low" | "empty";
+}
+
 export interface AdminOverview {
-  totals: UsageTotals & { users: number; active_users: number };
+  totals: UsageTotals & {
+    users: number;
+    new_users: number;
+    active_users: number;
+    week_cost_usd: number;
+    scan_cost_usd: number;
+  };
+  ais: AiAccount[];
   days: Array<UsageTotals & { day: string }>;
   users: Array<
     UsageTotals & {

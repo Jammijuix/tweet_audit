@@ -693,6 +693,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
       <HeaderBar
         view={view}
         isAdmin={me.is_admin}
+        needsCredit={Boolean(me.needs_credit)}
         themeMode={themeMode}
         isPanelOpen={isPanelOpen}
         onTogglePanel={() => setIsPanelOpen((open) => !open)}
@@ -705,7 +706,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
           <HistoryView isAuditing={isAuditing} onOpen={handleOpenScan} onDeleted={handleScansDeleted} />
         )}
         {view === "profile" && <ProfileView me={me} isAuditing={isAuditing} onChangeMe={onChangeMe} />}
-        {view === "admin" && me.is_admin && <AdminView />}
+        {view === "admin" && me.is_admin && <AdminView onRefreshMe={onRefreshMe} />}
 
         {/* Stays mounted so a running audit survives a look at another page */}
         <div

@@ -22,11 +22,12 @@ def _tweets(count, prefix="tweet"):
 @pytest.fixture
 def fake_llm(mocker):
     """Flag the first tweet of each batch as high priority and remember what the model was told."""
-    mocker.patch("scr.main.is_provider_configured", return_value=True)
-    mocker.patch("scr.main.resolve_run_limits", return_value=(4, 50, 0))
+    mocker.patch("scr.gateway.is_provider_configured", return_value=True)
+    for module in ("main", "gateway"):
+        mocker.patch(f"scr.{module}.resolve_run_limits", return_value=(4, 50, 0))
     seen = {"about": []}
 
-    def fake(batch, persona, control=None, about="", custom=None):
+    def fake(batch, persona, control=None, about="", custom=None, **_):
         seen["about"].append(about)
         control.before_request(1)
         control.record_usage("gpt-6-luna", 10, fresh=1_000_000, output=0)
@@ -35,7 +36,7 @@ def fake_llm(mocker):
             for i, t in enumerate(batch)
         }
 
-    mocker.patch("scr.main.evaluate_tweet_batch", side_effect=fake)
+    mocker.patch("scr.gateway.evaluate_tweet_batch", side_effect=fake)
     return seen
 
 
@@ -142,7 +143,7 @@ def test_allowance_is_enforced_and_unused_tweets_are_returned(sign_up, fake_llm,
     refused, _ = _audit(client, _tweets(41))
     assert refused.status_code == 403 and "40 tweets left" in refused.json()["detail"]
 
-    mocker.patch("scr.main.evaluate_tweet_batch", side_effect=RuntimeError("org_secret quota details"))
+    mocker.patch("scr.gateway.evaluate_tweet_batch", side_effect=RuntimeError("org_secret quota details"))
     _, events = _audit(client, _tweets(40))
     assert "org_secret" not in json.dumps(events)
     assert client.get("/api/me").json()["tweets_left"] == 40
@@ -165,8 +166,8 @@ def test_admin_sees_totals_for_everyone(sign_up, fake_llm):
 
 def test_parallel_requests_are_shared_between_users():
     limits = main.SharedLimits()
-    first, second = limits.join(1000), limits.join(1000)
-    assert first is second
+    limits.join()
+    limits.join()
     assert limits.fair_share(60) == 30
     limits.leave()
     assert limits.fair_share(60) == 60
@@ -179,17 +180,18 @@ def test_author_profile_cannot_close_its_own_tag():
 
 def test_pausing_returns_the_allowance_before_running_calls_end(sign_up, mocker):
     mocker.patch.object(settings, "user_tweet_limit", 100)
-    mocker.patch("scr.main.is_provider_configured", return_value=True)
-    mocker.patch("scr.main.resolve_run_limits", return_value=(2, 10, 0))
+    mocker.patch("scr.gateway.is_provider_configured", return_value=True)
+    for module in ("main", "gateway"):
+        mocker.patch(f"scr.{module}.resolve_run_limits", return_value=(2, 10, 0))
     release = threading.Event()
 
-    def slow_after_first(batch, persona, control=None, about="", custom=None):
+    def slow_after_first(batch, persona, control=None, about="", custom=None, **_):
         if batch[0].id != "1000":
             release.wait(5)
         control.record_usage("gpt-6-luna", 1, fresh=100, output=0)
         return {str(t.id): AuditResult(flagged=False, confidence=1, reason="") for t in batch}
 
-    mocker.patch("scr.main.evaluate_tweet_batch", side_effect=slow_after_first)
+    mocker.patch("scr.gateway.evaluate_tweet_batch", side_effect=slow_after_first)
     client = sign_up()
 
     async def pause_after_first_batch():

@@ -48,10 +48,10 @@ export function useVoiceNote(options: VoiceNoteOptions) {
     if (recorderRef.current?.state === "recording") recorderRef.current.stop();
   }, []);
 
-  const writeDown = async (audio: Blob, guess: string) => {
+  const writeDown = async (audio: Blob, guess: string, seconds: number) => {
     setStatus("writing");
     try {
-      const response = await apiFetch("/api/custom/transcribe", {
+      const response = await apiFetch(`/api/custom/transcribe?seconds=${seconds}&live=${guess !== ""}`, {
         method: "POST",
         headers: { "Content-Type": audio.type },
         body: audio,
@@ -120,8 +120,9 @@ export function useVoiceNote(options: VoiceNoteOptions) {
       recorder.ondataavailable = (event) => parts.push(event.data);
       recorder.onstop = () => {
         window.clearInterval(timer);
+        const seconds = Math.round((Date.now() - startedAt) / 1000);
         cleanUpRef.current();
-        if (!isGoneRef.current) void writeDown(new Blob(parts, { type: recorder.mimeType || "audio/webm" }), guess);
+        if (!isGoneRef.current) void writeDown(new Blob(parts, { type: recorder.mimeType || "audio/webm" }), guess, seconds);
       };
       recorderRef.current = recorder;
       recorder.start();
