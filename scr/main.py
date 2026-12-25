@@ -9,8 +9,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import StreamingResponse
 
 from scr import accounts, activity, custom, db, gateway, usage as ai_usage
 from scr.accounts import admin_user, current_user
@@ -32,6 +31,7 @@ from scr.persona import AUDIT_PERSONAS, CUSTOM
 from scr.throttle import RunControl, SharedLimits
 from scr.tweet_text import compact_text
 from scr.web_address import OneAddress
+from scr.website import Website
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -78,10 +78,7 @@ app.add_middleware(
 
 app.add_middleware(OneAddress)
 
-@app.get("/")
 async def root():
-    if SERVE_FRONTEND:
-        return FileResponse(FRONTEND_DIR / "index.html")
     default_provider = normalize_provider()
     configured_providers = [
         key for key in PROVIDER_DEFAULTS if is_provider_configured(key)
@@ -452,4 +449,6 @@ async def audit_tweets(
         )
 
 if SERVE_FRONTEND:
-    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True))
+    app.mount("/", Website(FRONTEND_DIR))
+else:
+    app.add_api_route("/", root)

@@ -1,31 +1,42 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
-import { AuditWorkspace } from "@/components/AuditWorkspace";
 import { AuthScreen } from "@/components/AuthScreen";
+import { HomePage } from "@/components/HomePage";
 import { ApiError, apiJson, type Me } from "@/lib/api";
 import { SECONDARY_BUTTON } from "@/lib/ui";
+import { forgetMember, isMember, rememberMember } from "@/lib/member";
 
 const SLOW_START_MS = 3000;
+
+// The checking tools are big, so visitors on the home page do not download them.
+const loadWorkspace = () => import("@/components/AuditWorkspace").then((file) => file.AuditWorkspace);
+const AuditWorkspace = dynamic(loadWorkspace, { ssr: false, loading: () => <Loading /> });
+
+type Screen = "home" | "login" | "signup";
 
 export default function Page() {
   // undefined = still checking, null = logged out
   const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [screen, setScreen] = useState<Screen>("home");
   const [note, setNote] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [resetToken, setResetToken] = useState("");
 
-  // A password email opens the site as /#reset=<secret>. Take the secret out of the address bar.
+  // The address says what to show: /#signup, /#login, or /#reset=<secret> from a password email.
   useEffect(() => {
-    const readToken = () => {
-      const token = /^#reset=([\w-]+)$/.exec(window.location.hash)?.[1];
-      if (!token) return;
-      window.history.replaceState(null, "", window.location.pathname);
+    const readAddress = () => {
+      const { hash, pathname } = window.location;
+      const token = /^#reset=([\w-]+)$/.exec(hash)?.[1] ?? "";
+      // Take the secret out of the address bar.
+      if (token) window.history.replaceState(null, "", pathname);
       setResetToken(token);
+      setScreen(hash === "#signup" ? "signup" : hash === "#login" ? "login" : "home");
     };
-    queueMicrotask(readToken);
-    window.addEventListener("hashchange", readToken);
-    return () => window.removeEventListener("hashchange", readToken);
+    queueMicrotask(readAddress);
+    window.addEventListener("hashchange", readAddress);
+    return () => window.removeEventListener("hashchange", readAddress);
   }, []);
 
   useEffect(() => {
@@ -37,12 +48,17 @@ export default function Page() {
     );
     apiJson<Me>("/api/me")
       .then((user) => {
-        if (!ignore) setMe(user);
+        if (ignore) return;
+        rememberMember();
+        setMe(user);
       })
       .catch((err: unknown) => {
         if (ignore) return;
-        if (err instanceof ApiError && err.status === 401) setMe(null);
-        else setNote(err instanceof Error ? err.message : String(err));
+        if (err instanceof ApiError && err.status === 401) {
+          setMe(null);
+          // Someone who has an account here wants to log in again, not read about the app.
+          if (isMember()) setScreen((now) => (now === "home" ? "login" : now));
+        } else setNote(err instanceof Error ? err.message : String(err));
       })
       .finally(() => window.clearTimeout(timer));
     return () => {
@@ -50,6 +66,18 @@ export default function Page() {
       window.clearTimeout(timer);
     };
   }, [attempt]);
+
+  const showHome = me === null && screen === "home" && !resetToken;
+  useEffect(() => {
+    // Set before the first paint in layout.tsx, to keep the home page from flashing.
+    if (showHome) document.documentElement.classList.remove("skip-home");
+  }, [showHome]);
+
+  useEffect(() => {
+    if (screen === "home") return;
+    window.scrollTo(0, 0);
+    void loadWorkspace(); // ready by the time the form is filled in
+  }, [screen]);
 
   const refreshMe = useCallback(async () => {
     try {
@@ -59,36 +87,49 @@ export default function Page() {
     }
   }, []);
 
-  if (resetToken) {
-    return (
-      <AuthScreen
-        key={resetToken}
-        resetToken={resetToken}
-        onLogin={(user) => {
-          setMe(user);
-          setResetToken("");
-        }}
-      />
-    );
-  }
-  if (me) {
-    return <AuditWorkspace key={me.email} me={me} onChangeMe={setMe} onRefreshMe={refreshMe} />;
-  }
-  if (me === null) return <AuthScreen onLogin={setMe} />;
+  const logIn = (user: Me) => {
+    rememberMember();
+    window.history.replaceState(null, "", window.location.pathname);
+    setScreen("home");
+    setResetToken("");
+    setMe(user);
+  };
+
+  const changeMe = useCallback((user: Me | null) => {
+    if (!user) {
+      forgetMember();
+      window.scrollTo(0, 0);
+    }
+    setMe(user);
+  }, []);
+
+  if (resetToken) return <AuthScreen key={resetToken} start="reset" resetToken={resetToken} onLogin={logIn} />;
+  if (me) return <AuditWorkspace key={me.email} me={me} onChangeMe={changeMe} onRefreshMe={refreshMe} />;
+  if (screen !== "home") return <AuthScreen key={screen} start={screen} onLogin={logIn} />;
   return (
-    <main className="flex-1 min-h-dvh flex flex-col items-center justify-center gap-4 px-6 text-center">
+    <>
+      <HomePage />
+      {me === undefined && (
+        <Loading
+          note={note}
+          onRetry={() => {
+            setNote("");
+            setAttempt((n) => n + 1);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Loading({ note = "", onRetry }: { note?: string; onRetry?: () => void }) {
+  return (
+    <main className="loading-page flex flex-1 min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
       <p role="status" className="text-[14px] text-[var(--text-secondary)]">
         {note || "Loading"}
       </p>
       {note && (
-        <button
-          type="button"
-          className={SECONDARY_BUTTON}
-          onClick={() => {
-            setNote("");
-            setAttempt((n) => n + 1);
-          }}
-        >
+        <button type="button" className={SECONDARY_BUTTON} onClick={onRetry}>
           Try again
         </button>
       )}

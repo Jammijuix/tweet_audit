@@ -10,12 +10,12 @@ type Mode = "login" | "signup" | "forgot" | "reset";
 
 const COPY: Record<Mode, { title: string; intro: string; button: string }> = {
   login: {
-    title: "Find the old tweets that could hurt you",
-    intro: "Your tweets are checked by AI but never saved on our server. Results stay in this browser.",
+    title: "Welcome back",
+    intro: "Log in to check your tweets and see your results.",
     button: "Log in",
   },
   signup: {
-    title: "Find the old tweets that could hurt you",
+    title: "Create your account",
     intro: "Your tweets are checked by AI but never saved on our server. Results stay in this browser.",
     button: "Create account",
   },
@@ -34,13 +34,14 @@ const COPY: Record<Mode, { title: string; intro: string; button: string }> = {
 const LINK = "font-medium text-[var(--text-primary)] underline underline-offset-4 cursor-pointer py-2";
 
 interface AuthScreenProps {
+  start: "login" | "signup" | "reset";
   onLogin: (me: Me) => void;
   /** From the link in a password email. */
   resetToken?: string;
 }
 
-export function AuthScreen({ onLogin, resetToken }: AuthScreenProps) {
-  const [mode, setMode] = useState<Mode>(resetToken ? "reset" : "login");
+export function AuthScreen({ start, onLogin, resetToken }: AuthScreenProps) {
+  const [mode, setMode] = useState<Mode>(start);
   const [options, setOptions] = useState({ invite_required: false, reset_available: true });
   const [error, setError] = useState("");
   const [sentTo, setSentTo] = useState("");
@@ -55,6 +56,7 @@ export function AuthScreen({ onLogin, resetToken }: AuthScreenProps) {
 
   const changeMode = (next: Mode) => {
     setMode(next);
+    if (next === "login" || next === "signup") window.history.replaceState(null, "", `#${next}`);
     setError("");
     setSentTo("");
   };
@@ -84,7 +86,9 @@ export function AuthScreen({ onLogin, resetToken }: AuthScreenProps) {
     <main className="flex-1 min-h-dvh flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-[380px] space-y-5">
         <div className="space-y-3">
-          <Logo />
+          <a href="#top" aria-label="TweetAudit home page" className="inline-flex min-h-11 items-center">
+            <Logo />
+          </a>
           <h1 className="text-[24px] leading-[1.2] font-medium tracking-[-0.02em]">{COPY[mode].title}</h1>
           <p className="text-[14px] leading-[1.5] text-[var(--text-secondary)]">{COPY[mode].intro}</p>
         </div>

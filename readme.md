@@ -179,6 +179,7 @@ tweet_audit/
 │   ├── activity.py               Scan history, allowances and admin totals
 │   ├── db.py                     Database tables
 │   ├── web_address.py            Keeps visitors on one secure address
+│   ├── website.py                Sends the website's files quickly
 │   ├── mailer.py                 Sends password reset emails
 │   ├── make_admin.py             Gives an account access to the admin page
 │   ├── config.py                 Reads the settings in .env
@@ -189,10 +190,13 @@ tweet_audit/
 │
 ├── frontend/                     Website (Next.js)
 │   ├── app/
-│   │   ├── page.tsx              Main page
+│   │   ├── page.tsx              Shows the home page, sign up or the app
 │   │   ├── layout.tsx            Page frame and fonts
 │   │   └── globals.css           Colours and animations
+│   ├── images/                   3D people on the home page
 │   ├── components/
+│   │   ├── HomePage.tsx          What visitors see first
+│   │   ├── HomePage.module.css   Home page colours, layout and movement
 │   │   ├── AuthScreen.tsx        Sign up, log in and forgot password
 │   │   ├── HeaderBar.tsx         Top bar
 │   │   ├── Logo.tsx              Logo
@@ -213,6 +217,7 @@ tweet_audit/
 │   │   └── useConfirm.tsx        Confirm pop-up
 │   └── lib/
 │       ├── api.ts                Talks to the backend
+│       ├── member.ts             Remembers who has logged in on this browser
 │       ├── auditStream.ts        Receives results while a scan runs
 │       ├── auditState.ts         Saves results in the browser
 │       ├── scanLinks.ts          Links History to saved results

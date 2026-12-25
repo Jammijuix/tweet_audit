@@ -55,6 +55,15 @@ body {
   color: var(--text-primary);
 }
 
+/* Logged-in people see "Loading" instead of the home page while their account is checked. */
+.home-page + .loading-page,
+.skip-home .home-page {
+  display: none;
+}
+.skip-home .home-page + .loading-page {
+  display: flex;
+}
+
 /* Small confirm pop-up: rises in with a slight scale, and leaves faster than it came. */
 .confirm {
   animation: confirm-in 260ms var(--ease-out);

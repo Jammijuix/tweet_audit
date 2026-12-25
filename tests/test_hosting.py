@@ -4,9 +4,11 @@ import time
 from pathlib import Path
 
 import pytest
+from starlette.testclient import TestClient
 
 from scr import custom, main
 from scr.config import settings
+from scr.website import Website
 
 
 @pytest.fixture
@@ -76,3 +78,21 @@ def test_only_admins_can_see_which_ai_is_used(sign_up):
     client.cookies.clear()
     assert client.get("/api/providers").status_code == 401
     assert sign_up(admin=True).get("/api/providers").status_code == 200
+
+
+def test_the_website_sends_small_files_and_lets_browsers_keep_them(tmp_path):
+    static = tmp_path / "_next" / "static"
+    static.mkdir(parents=True)
+    (tmp_path / "index.html").write_text("<p>hello</p>" * 500)
+    (static / "app.js").write_text("let a = 1;" * 500)
+    (static / "face.webp").write_bytes(b"picture" * 500)
+    site = TestClient(Website(tmp_path))
+
+    home = site.get("/")
+    assert home.headers["content-encoding"] == "gzip" and home.headers["cache-control"] == "no-cache"
+    script = site.get("/_next/static/app.js")
+    assert script.headers["content-encoding"] == "gzip" and "immutable" in script.headers["cache-control"]
+    picture = site.get("/_next/static/face.webp")
+    assert "content-encoding" not in picture.headers and "immutable" in picture.headers["cache-control"]
+    with pytest.raises(Exception, match="404"):
+        site.get("/_next/static/gone.js")
