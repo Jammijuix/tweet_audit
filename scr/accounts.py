@@ -19,7 +19,7 @@ from scr.config import settings
 from scr.db import LoginSession, PasswordReset, User, session, utcnow
 
 COOKIE_NAME = "tweetaudit_session"
-SESSION_DAYS = 30
+SESSION_DAYS = 1
 MAX_FAILED_LOGINS = 10
 FAILED_LOGIN_WINDOW_SECONDS = 15 * 60
 RESET_MINUTES = 60
@@ -102,7 +102,7 @@ def user_payload(user: User) -> dict:
     return payload
 
 
-def _start_session(user: User, response: Response) -> dict:
+def start_session(user: User, response: Response) -> dict:
     token = secrets.token_urlsafe(32)
     with session() as db:
         db.execute(delete(LoginSession).where(LoginSession.expires_at < utcnow()))
@@ -134,6 +134,8 @@ def current_user(tweetaudit_session: str | None = Cookie(default=None)) -> User:
                 .where(
                     LoginSession.token_hash == _token_hash(tweetaudit_session),
                     LoginSession.expires_at > utcnow(),
+                    # Logins made when the limit was longer end now too.
+                    LoginSession.expires_at <= utcnow() + timedelta(days=SESSION_DAYS),
                 )
             )
             if user:
@@ -146,7 +148,7 @@ def current_user(tweetaudit_session: str | None = Cookie(default=None)) -> User:
                 )
                 db.commit()
                 return user
-    raise HTTPException(status_code=401, detail="Please log in.")
+    raise HTTPException(status_code=401, detail="Your login has ended. Reload the page to log in again.")
 
 
 def admin_user(user: User = Depends(current_user)) -> User:
@@ -157,7 +159,11 @@ def admin_user(user: User = Depends(current_user)) -> User:
 
 @router.get("/auth/options")
 def auth_options():
-    return {"invite_required": bool(settings.invite_code), "reset_available": _reset_available()}
+    return {
+        "invite_required": bool(settings.invite_code),
+        "reset_available": _reset_available(),
+        "google_available": bool(settings.google_client_id and settings.google_client_secret),
+    }
 
 
 def _reset_available() -> bool:
@@ -169,12 +175,18 @@ def _check_new_password(password: str) -> None:
         raise HTTPException(status_code=400, detail="Use a password with at least 8 characters.")
 
 
+def invite_is_right(code: str) -> bool:
+    return not settings.invite_code or hmac.compare_digest(code.strip().encode(), settings.invite_code.encode())
+
+
+def check_invite(code: str) -> None:
+    if not invite_is_right(code):
+        raise HTTPException(status_code=403, detail="That invite code is not right.")
+
+
 @router.post("/auth/signup")
 def sign_up(form: SignUp, response: Response):
-    if settings.invite_code and not hmac.compare_digest(
-        form.invite_code.strip().encode(), settings.invite_code.encode()
-    ):
-        raise HTTPException(status_code=403, detail="That invite code is not right.")
+    check_invite(form.invite_code)
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", form.email):
         raise HTTPException(status_code=400, detail="Enter a valid email address.")
     _check_new_password(form.password)
@@ -185,7 +197,7 @@ def sign_up(form: SignUp, response: Response):
             db.commit()
         except IntegrityError:
             raise HTTPException(status_code=409, detail="That email already has an account. Log in instead.")
-    return _start_session(user, response)
+    return start_session(user, response)
 
 
 @router.post("/auth/login")
@@ -205,7 +217,7 @@ def log_in(form: Login, response: Response):
         raise HTTPException(status_code=401, detail="Wrong email or password.")
     with _failed_lock:
         _failed_logins.pop(form.email, None)
-    return _start_session(user, response)
+    return start_session(user, response)
 
 
 def _send_reset_link(email: str) -> None:
@@ -276,7 +288,7 @@ def reset_password(form: NewPassword, response: Response):
         db.commit()
     with _failed_lock:
         _failed_logins.pop(user.email, None)
-    return _start_session(user, response)
+    return start_session(user, response)
 
 
 @router.post("/auth/logout")

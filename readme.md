@@ -60,7 +60,7 @@ The [`evals`](evals) folder holds labelled test tweets from many cultures and la
 - History of past scans, which you can reopen or delete
 - Export the tweets to delete as a CSV, or everything as a full report
 - Accounts with password reset, and an admin page with usage and cost
-- Works on phones, in light and dark
+- Works on phones, in light, dark or the same theme as your device
 
 ## Your privacy
 
@@ -156,6 +156,20 @@ To open the admin page, sign up on the site, then choose **More > Run console** 
 
 The free plan sleeps when nobody is visiting, so the first visit after a break is slow.
 
+### Sign up with Google
+
+This is free and optional. The button appears once both settings below are filled in.
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/auth/clients), create a project, and fill in the app name and your email when asked. Choose **External** as the audience.
+2. Choose **Create client**, then **Web application**.
+3. Under **Authorized redirect URIs**, add these two. They must match exactly:
+   - `https://tweetaudit.app/api/auth/google/callback` (use your own address)
+   - `http://localhost:8000/api/auth/google/callback`
+4. Copy the client ID and secret into `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, in your host's settings and in `.env`. Never commit them.
+5. On the **Audience** page, choose **Publish app**. Until then only the test users you list can use the button.
+
+Someone who already has a password account with the same Gmail address keeps the account, but uses Google from then on.
+
 ## For developers
 
 **Built with** FastAPI, SQLAlchemy and Pydantic on the backend, and Next.js, React and Tailwind CSS on the website.
@@ -176,6 +190,7 @@ tweet_audit/
 │   ├── pricing.py                AI prices, for the admin page
 │   ├── usage.py                  Adds up AI costs and watches the credit left
 │   ├── accounts.py               Sign up, log in, profile and password reset
+│   ├── google_login.py           Sign up and log in with Google
 │   ├── activity.py               Scan history, allowances and admin totals
 │   ├── db.py                     Database tables
 │   ├── web_address.py            Keeps visitors on one secure address
@@ -191,16 +206,25 @@ tweet_audit/
 ├── frontend/                     Website (Next.js)
 │   ├── app/
 │   │   ├── page.tsx              Shows the home page, sign up or the app
+│   │   ├── what-it-finds/        Page about what gets flagged and what stays
+│   │   ├── how-it-works/         Page with the three steps and the video
+│   │   ├── not-found.tsx         Page for addresses that do not exist
 │   │   ├── layout.tsx            Page frame and fonts
 │   │   └── globals.css           Colours and animations
-│   ├── images/                   3D people on the home page
+│   ├── images/                   3D people
+│   ├── public/                   Video on the How it works page, and its cover picture
 │   ├── components/
 │   │   ├── HomePage.tsx          What visitors see first
-│   │   ├── HomePage.module.css   Home page colours, layout and movement
+│   │   ├── HomeParts.tsx         Main button and page ending, shared by the pages for visitors
+│   │   ├── TweetLayers.tsx       The tweet that comes apart on What it finds
+│   │   ├── site.module.css       Colours, layout and movement of the pages for visitors
+│   │   ├── SiteHeader.tsx        Top bar for visitors
+│   │   ├── ThemeButton.tsx       Switches light, dark and system
 │   │   ├── AuthScreen.tsx        Sign up, log in and forgot password
-│   │   ├── HeaderBar.tsx         Top bar
+│   │   ├── HeaderBar.tsx         Top bar of the tool
 │   │   ├── Logo.tsx              Logo
 │   │   ├── AuditWorkspace.tsx    Runs a scan from start to finish
+│   │   ├── StartHere.tsx         What the tool shows before the first scan
 │   │   ├── UploadDropzone.tsx    Archive upload
 │   │   ├── ArchiveCard.tsx       Summary of the uploaded archive
 │   │   ├── SeenBeforeNotice.tsx  Notice for archives checked before
@@ -217,6 +241,8 @@ tweet_audit/
 │   │   └── useConfirm.tsx        Confirm pop-up
 │   └── lib/
 │       ├── api.ts                Talks to the backend
+│       ├── beforePaint.ts        Sets the theme before the page is drawn
+│       ├── theme.ts              Light, dark and system themes
 │       ├── member.ts             Remembers who has logged in on this browser
 │       ├── auditStream.ts        Receives results while a scan runs
 │       ├── auditState.ts         Saves results in the browser

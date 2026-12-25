@@ -60,7 +60,7 @@ export function CustomPersona({ wish, onChange, voiceAvailable, disabled }: Cust
             setError("");
             setIsEditing(true);
           }}
-          className="text-xs underline underline-offset-4 text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
+          className="text-[13px] underline underline-offset-4 text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
         >
           Change what I said
         </button>
@@ -80,11 +80,11 @@ export function CustomPersona({ wish, onChange, voiceAvailable, disabled }: Cust
         disabled={disabled}
       />
       {error ? (
-        <p role="alert" className="text-xs text-[var(--negative)]">
+        <p role="alert" className="text-[13px] text-[var(--negative)]">
           {error}
         </p>
       ) : (
-        <p className="text-xs text-[var(--text-muted)]">
+        <p className="text-[13px] text-[var(--text-muted)]">
           Say it any way you like
         </p>
       )}
@@ -103,8 +103,8 @@ function Points({ title, points, onRemove, disabled }: PointsProps) {
   if (points.length === 0) return null;
   return (
     <div className="space-y-1">
-      <p className="text-[13px] font-medium">{title}</p>
-      <ul className="text-xs leading-[1.5] text-[var(--text-secondary)]">
+      <p className="text-[15px] font-semibold">{title}</p>
+      <ul className="text-[13px] leading-[1.5] text-[var(--text-secondary)]">
         {points.map((point) => (
           <li key={point} className="flex items-start gap-2 py-0.5">
             <span className="flex-1 min-w-0 break-words">{point}</span>

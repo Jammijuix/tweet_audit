@@ -6,7 +6,7 @@ import { formatTweetDate } from "@/lib/archivePreview";
 import { categoryOf, categoryStyle, priorityOf } from "@/lib/categories";
 import { downloadCsv, downloadReport } from "@/lib/exports";
 import { PERSONAS, type FlaggedTweet, type PersonaId, type Priority, type SortOption } from "@/lib/types";
-import { CARD, INPUT, SECONDARY_BUTTON } from "@/lib/ui";
+import { CARD, INPUT, SECONDARY_BUTTON, TITLE } from "@/lib/ui";
 
 interface ResultsDashboardProps {
   totalAudited: number;
@@ -26,11 +26,11 @@ const PAGE_SIZE = 20;
 
 type Tab = Priority | "handled";
 
-const TABS: Array<{ id: Tab; label: string; dot: string; empty: string }> = [
-  { id: "high", label: "Delete first", dot: "bg-red-600", empty: "Nothing urgent here. That is good news" },
-  { id: "medium", label: "Review", dot: "bg-orange-500", empty: "Nothing here" },
-  { id: "low", label: "Optional", dot: "bg-yellow-400", empty: "Nothing here" },
-  { id: "handled", label: "Done", dot: "bg-[var(--positive)]", empty: "Tweets you delete or keep move here" },
+const TABS: Array<{ id: Tab; label: string; look: string; empty: string }> = [
+  { id: "high", label: "Delete first", look: "bg-[#ff7f66]", empty: "Nothing urgent here. That is good news" },
+  { id: "medium", label: "Review", look: "bg-[#ffb400]", empty: "Nothing here" },
+  { id: "low", label: "Optional", look: "bg-[#ccd6ff]", empty: "Nothing here" },
+  { id: "handled", label: "Done", look: "bg-[#bfe8d9]", empty: "Tweets you delete or keep move here" },
 ];
 
 export function ResultsDashboard({
@@ -112,8 +112,8 @@ export function ResultsDashboard({
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-[22px] leading-tight font-medium tracking-[-0.02em]">Flagged tweets</h1>
-          <p className="text-[13px] text-[var(--text-secondary)] tabular-nums mt-0.5">
+          <h1 className={TITLE}>Flagged tweets</h1>
+          <p className="text-[15px] text-[var(--text-secondary)] tabular-nums mt-2">
             {isAuditing
               ? `${totalAudited.toLocaleString()} of ${totalTarget.toLocaleString()} checked${statusNote ? ` · ${statusNote}` : ""}`
               : isPaused
@@ -153,7 +153,7 @@ export function ResultsDashboard({
           role="progressbar"
           aria-label="Audit progress"
           aria-valuenow={Math.round(progress * 100)}
-          className="h-1 w-full rounded-full bg-[var(--surface-hover)] overflow-hidden"
+          className="h-2 w-full rounded-full bg-[var(--surface-hover)] overflow-hidden"
         >
           <div
             className="h-full bg-[var(--accent-fill)] origin-left transition-transform duration-300"
@@ -163,13 +163,13 @@ export function ResultsDashboard({
       )}
 
       {tweets.length === 0 ? (
-        <p className={`${CARD} py-10 px-6 text-center text-[14px] text-[var(--text-secondary)]`}>
+        <p className={`${CARD} py-10 px-6 text-center text-[16px] text-[var(--text-secondary)]`}>
           {isAuditing ? "Nothing flagged so far" : "Nothing was flagged. Your tweets look fine"}
         </p>
       ) : (
         <>
-          <div role="tablist" aria-label="Priority" className="grid grid-cols-4 gap-1.5 sm:gap-2">
-            {TABS.map(({ id, label, dot }) => (
+          <div role="tablist" aria-label="Priority" className="grid grid-cols-4 gap-1.5 sm:gap-3">
+            {TABS.map(({ id, label, look }) => (
               <button
                 key={id}
                 type="button"
@@ -179,20 +179,14 @@ export function ResultsDashboard({
                   setChosenTab(id);
                   setPage(1);
                 }}
-                className={`rounded-[10px] border px-2.5 sm:px-3.5 py-2.5 text-left cursor-pointer transition-colors duration-150 ${
-                  tab === id
-                    ? "border-[var(--text-primary)] bg-[var(--surface-card)]"
-                    : "border-[var(--hairline)] bg-[var(--surface-card)] hover:border-[var(--hairline-strong)]"
+                className={`flex flex-col items-start rounded-[20px] sm:rounded-[24px] px-3 sm:px-5 py-3 sm:py-4 text-left text-[#14204a] cursor-pointer transition-[box-shadow] duration-150 ${look} ${
+                  tab === id ? "shadow-[0_0_0_3px_var(--surface-deep),0_0_0_6px_var(--text-primary)]" : ""
                 }`}
               >
-                <span className="block text-[18px] sm:text-[20px] leading-tight font-medium tabular-nums">
+                <span className="block font-heading font-extrabold tracking-[-0.045em] text-[28px] sm:text-[44px] leading-none">
                   {byTab[id].length.toLocaleString()}
                 </span>
-                <span className="flex items-center gap-1.5 text-[11px] sm:text-xs text-[var(--text-secondary)] mt-0.5">
-                  <span className={`hidden sm:block h-2 w-2 rounded-full shrink-0 ${dot}`} />
-                  {label}
-                </span>
-                <span className={`sm:hidden block h-1 w-5 rounded-full mt-1.5 ${dot}`} />
+                <span className="block text-[13px] sm:text-[16px] leading-tight font-semibold mt-1.5">{label}</span>
               </button>
             ))}
           </div>
@@ -212,7 +206,7 @@ export function ResultsDashboard({
                 }}
                 aria-label="Search flagged tweets"
                 placeholder="Search"
-                className={`${INPUT} pl-9`}
+                className={`${INPUT} pl-10`}
               />
             </div>
             <select
@@ -245,7 +239,7 @@ export function ResultsDashboard({
 
           <ul className="space-y-2">
             {paged.length === 0 && (
-              <li className={`${CARD} py-10 px-6 text-center text-[13px] text-[var(--text-secondary)]`}>
+              <li className={`${CARD} py-10 px-6 text-center text-[15px] text-[var(--text-secondary)]`}>
                 {searchQuery || category !== "all"
                   ? "No tweets match"
                   : TABS.find((item) => item.id === tab)?.empty}
@@ -265,7 +259,7 @@ export function ResultsDashboard({
           </ul>
 
           {totalPages > 1 && (
-            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)] tabular-nums">
+            <div className="flex items-center justify-between text-[13px] text-[var(--text-secondary)] tabular-nums">
               <span>
                 Page {safePage} of {totalPages}
               </span>
@@ -306,15 +300,14 @@ interface TweetRowProps {
 
 function TweetRow({ tweet, status, wasOpened, onOpen, onToggleDeleted, onToggleKeep }: TweetRowProps) {
   const style = categoryStyle(categoryOf(tweet));
-  const urgent = status === "pending" && priorityOf(tweet) === "high";
   return (
-    <li className={`${CARD} p-3.5 sm:p-4 space-y-2.5 ${urgent ? "border-l-[3px] border-l-red-600" : ""}`}>
-      <div className="flex items-center gap-2 text-xs">
-        <span className={`rounded-full px-2 py-0.5 font-medium ${style.className}`}>{style.label}</span>
+    <li className={`${CARD} p-5 space-y-3`}>
+      <div className="flex items-center gap-2 text-[13px]">
+        <span className={`rounded-full px-2 py-0.5 font-semibold ${style.className}`}>{style.label}</span>
         <span className="text-[var(--text-muted)] tabular-nums">{formatTweetDate(tweet.created_at)}</span>
       </div>
-      <p className="text-[15px] leading-[1.5] whitespace-pre-wrap break-words max-w-[70ch]">{tweet.text}</p>
-      <p className="text-[13px] leading-[1.45] text-[var(--text-secondary)] max-w-[70ch]">{tweet.reason}</p>
+      <p className="text-[18px] leading-[1.45] whitespace-pre-wrap break-words max-w-[70ch]">{tweet.text}</p>
+      <p className="text-[15px] leading-[1.45] text-[var(--text-secondary)] max-w-[70ch]">{tweet.reason}</p>
       {status === "pending" ? (
         <div className="grid grid-cols-[auto_1fr_1fr] sm:flex gap-2 pt-0.5">
           <a
@@ -322,7 +315,7 @@ function TweetRow({ tweet, status, wasOpened, onOpen, onToggleDeleted, onToggleK
             target="_blank"
             rel="noreferrer"
             onClick={onOpen}
-            className={`${SECONDARY_BUTTON} font-medium whitespace-nowrap`}
+            className={`${SECONDARY_BUTTON} font-semibold whitespace-nowrap`}
           >
             Open on X
             <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
@@ -332,7 +325,7 @@ function TweetRow({ tweet, status, wasOpened, onOpen, onToggleDeleted, onToggleK
             onClick={onToggleDeleted}
             className={
               wasOpened
-                ? "h-10 px-3.5 rounded-[8px] bg-green-700 hover:bg-green-800 text-white text-[13px] font-medium cursor-pointer"
+                ? "min-h-11 px-4 rounded-full bg-[#bfe8d9] hover:bg-[#a9dcc9] text-[#14204a] text-[15px] font-bold cursor-pointer"
                 : SECONDARY_BUTTON
             }
           >
@@ -343,7 +336,7 @@ function TweetRow({ tweet, status, wasOpened, onOpen, onToggleDeleted, onToggleK
           </button>
         </div>
       ) : (
-        <div className="flex items-center gap-3 text-[13px] text-[var(--text-secondary)]">
+        <div className="flex items-center gap-3 text-[15px] text-[var(--text-secondary)]">
           <span className="inline-flex items-center gap-1.5">
             <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
             {status === "deleted" ? "Deleted" : "Kept"}
@@ -351,7 +344,7 @@ function TweetRow({ tweet, status, wasOpened, onOpen, onToggleDeleted, onToggleK
           <button
             type="button"
             onClick={status === "deleted" ? onToggleDeleted : onToggleKeep}
-            className="h-10 inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer"
+            className="h-11 inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer"
           >
             <Undo2 className="h-3.5 w-3.5" strokeWidth={1.5} />
             Undo

@@ -6,6 +6,7 @@ import { AdminView } from "@/components/AdminView";
 import { HeaderBar, type View } from "@/components/HeaderBar";
 import { HistoryView } from "@/components/HistoryView";
 import { ProfileView } from "@/components/ProfileView";
+import { StartHere } from "@/components/StartHere";
 import { SeenBeforeNotice } from "@/components/SeenBeforeNotice";
 import { useConfirm } from "@/components/useConfirm";
 import { UploadDropzone } from "@/components/UploadDropzone";
@@ -35,7 +36,7 @@ import {
 } from "@/lib/custom";
 import { streamAudit } from "@/lib/auditStream";
 import { removeScanLinks, saveScanLink, type ScanLink } from "@/lib/scanLinks";
-import { CARD, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
 import {
   STREAM_CHUNK_SIZE,
   type ArchiveSummary,
@@ -43,23 +44,13 @@ import {
   type ParsedTweet,
   type PersonaId,
   type ResultsId,
-  type ThemeMode,
 } from "@/lib/types";
 
 const BARE_TCO_REGEX = /^(?:https?:\/\/t\.co\/\S+\s*)+$/i;
 const UI_REFRESH_MS = 400;
 const SAVE_INTERVAL_MS = 10_000;
-const THEME_STORAGE_KEY = "tweetaudit_theme";
 const LAST_PERSONA_KEY = "tweetaudit_last_persona";
 const LAST_USERNAME_KEY = "tweetaudit_last_username";
-
-function applyThemeClass(mode: ThemeMode) {
-  const prefersDark =
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-color-scheme: dark)").matches;
-  const isDark = mode === "dark" || (mode === "system" && prefersDark);
-  document.documentElement.classList.toggle("dark", isDark);
-}
 
 interface AuditWorkspaceProps {
   me: Me;
@@ -79,7 +70,6 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
   const [reloadCount, setReloadCount] = useState<number>(0);
   const [showSetup, setShowSetup] = useState<boolean>(true); // shrinks to one line once a scan starts
   const [isPanelOpen, setIsPanelOpen] = useState<boolean>(true);
-  const [themeMode, setThemeMode] = useState<ThemeMode>("system");
 
   const [archiveSummary, setArchiveSummary] = useState<ArchiveSummary | null>(null);
   const [originalTweets, setOriginalTweets] = useState<ParsedTweet[]>([]);
@@ -182,39 +172,6 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isAuditing]);
-
-  // Sync saved theme preference and watch OS theme changes when set to "system"
-  useEffect(() => {
-    let ignore = false;
-    async function initTheme() {
-      const stored = window.localStorage.getItem(THEME_STORAGE_KEY) as ThemeMode | null;
-      const initial: ThemeMode =
-        stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
-      if (!ignore) {
-        setThemeMode(initial);
-        applyThemeClass(initial);
-      }
-    }
-    void initTheme();
-    return () => {
-      ignore = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    applyThemeClass(themeMode);
-    if (themeMode !== "system") return;
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const listener = () => applyThemeClass("system");
-    mq.addEventListener("change", listener);
-    return () => mq.removeEventListener("change", listener);
-  }, [themeMode]);
-
-  const handleChangeTheme = (mode: ThemeMode) => {
-    setThemeMode(mode);
-    window.localStorage.setItem(THEME_STORAGE_KEY, mode);
-    applyThemeClass(mode);
-  };
 
   useEffect(() => {
     auditedIdsRef.current = auditedIds;
@@ -688,20 +645,18 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
             );
 
   return (
-    <div className="min-h-dvh flex flex-col">
+    <div className="min-h-dvh flex flex-col bg-[var(--surface-deep)]">
       {confirmDialog}
       <HeaderBar
         view={view}
         isAdmin={me.is_admin}
         needsCredit={Boolean(me.needs_credit)}
-        themeMode={themeMode}
         isPanelOpen={isPanelOpen}
         onTogglePanel={() => setIsPanelOpen((open) => !open)}
         onChangeView={setView}
-        onChangeTheme={handleChangeTheme}
       />
 
-      <div className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-5 py-4 sm:py-6">
+      <div className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-5 sm:py-8">
         {view === "history" && (
           <HistoryView isAuditing={isAuditing} onOpen={handleOpenScan} onDeleted={handleScansDeleted} />
         )}
@@ -711,10 +666,10 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
         {/* Stays mounted so a running audit survives a look at another page */}
         <div
           className={`grid-cols-1 gap-4 lg:gap-6 items-start ${view === "audit" ? "grid" : "hidden"} ${
-            isPanelOpen ? "lg:grid-cols-[300px_minmax(0,1fr)]" : ""
+            isPanelOpen ? "lg:grid-cols-[340px_minmax(0,1fr)]" : ""
           }`}
         >
-          <aside className={`space-y-3 lg:sticky lg:top-[72px] ${isPanelOpen ? "" : "hidden"}`}>
+          <aside className={`space-y-3 lg:sticky lg:top-[96px] ${isPanelOpen ? "" : "hidden"}`}>
               <UploadDropzone
                 summary={archiveSummary}
                 chosenCount={tweetsInRange.length}
@@ -759,7 +714,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
               />
             {scanButtons}
             {limitedByAllowance && !isAuditing && (
-              <p className="text-xs text-[var(--text-secondary)]">
+              <p className="text-[13px] text-[var(--text-secondary)]">
                 You have {me.tweets_left?.toLocaleString()} tweets left in your test allowance
               </p>
             )}
@@ -771,7 +726,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
             {apiError && (
               <div
                 role="alert"
-                className="rounded-[12px] border border-[var(--negative)]/25 bg-[var(--negative)]/10 px-4 py-3 text-[13px] flex items-start gap-2.5"
+                className="rounded-[24px] border border-[var(--negative)]/25 bg-[var(--negative)]/10 px-4 py-3 text-[15px] flex items-start gap-2.5"
               >
                 <AlertCircle className="h-4 w-4 text-[var(--negative)] shrink-0 mt-0.5" strokeWidth={1.5} />
                 <span className="break-words min-w-0">{apiError}</span>
@@ -806,14 +761,7 @@ export function AuditWorkspace({ me, onChangeMe, onRefreshMe }: AuditWorkspacePr
                 statusNote={statusNote}
               />
             ) : (
-              <div className={`${CARD} p-5 sm:p-6 space-y-3`}>
-                <h1 className="text-[20px] leading-tight font-medium tracking-[-0.02em]">How it works</h1>
-                <ol className="list-decimal pl-5 space-y-1.5 text-[14px] leading-[1.5] text-[var(--text-secondary)]">
-                  <li>In X, go to Settings, Your account, then Download an archive of your data</li>
-                  <li>Choose the .zip here. Photos and videos never leave your device</li>
-                  <li>Start with the tweets marked Delete first. Open each one on X and delete it</li>
-                </ol>
-              </div>
+              <StartHere />
             )}
           </main>
         </div>

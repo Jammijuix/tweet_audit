@@ -56,7 +56,7 @@ export function ArchiveCard({ summary, chosenCount, disabled, onClear }: Archive
             setPinned((value) => !value);
           }}
           aria-expanded={open}
-          className="flex-1 min-w-0 h-11 pl-3.5 flex items-center gap-2.5 text-left text-[13px] font-medium cursor-pointer"
+          className="flex-1 min-w-0 h-11 pl-3.5 flex items-center gap-2.5 text-left text-[15px] font-semibold cursor-pointer"
         >
           <FileArchive className="h-4 w-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.5} />
           <span className="truncate flex-1">{summary.sourceName}</span>
@@ -71,13 +71,13 @@ export function ArchiveCard({ summary, chosenCount, disabled, onClear }: Archive
           disabled={disabled}
           aria-label="Remove archive"
           title="Remove archive"
-          className="h-9 w-9 rounded-[6px] text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center justify-center disabled:opacity-40 cursor-pointer shrink-0"
+          className="h-9 w-9 rounded-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center justify-center disabled:opacity-40 cursor-pointer shrink-0"
         >
           <X className="h-3.5 w-3.5" strokeWidth={1.5} />
         </button>
       </div>
       <Collapse open={open}>
-        <dl className="mx-3.5 mb-3.5 pt-3 border-t border-[var(--hairline)] grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+        <dl className="mx-3.5 mb-3.5 pt-3 border-t border-[var(--hairline)] grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
           {details.map(([label, value]) => (
             <div key={label} className="flex items-center justify-between gap-2">
               <dt className="text-[var(--text-muted)]">{label}</dt>

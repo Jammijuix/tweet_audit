@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     invite_code: str = ""  # when set, people need it to sign up
     user_tweet_limit: int = 50_000  # tweets each non-admin can audit in total (0 = no limit)
 
+    # "Continue with Google". The button shows once both are set
+    google_client_id: str = ""
+    google_client_secret: str = ""
+
     # "Forgot password" emails, sent with Brevo from an address verified there
     brevo_api_key: str = ""
     email_from: str = ""

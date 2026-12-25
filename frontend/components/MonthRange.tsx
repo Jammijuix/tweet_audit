@@ -66,7 +66,7 @@ export function MonthRange({
     onYear: (year: number) => void
   ) => (
     <div className="grid grid-cols-[36px_1fr_1fr] items-center gap-2">
-      <span className="text-xs text-[var(--text-secondary)]">{label}</span>
+      <span className="text-[13px] text-[var(--text-secondary)]">{label}</span>
       <select
         aria-label={`${label} month`}
         value={month}

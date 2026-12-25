@@ -31,7 +31,8 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(254), unique=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
+    password_hash: Mapped[str] = mapped_column(String(255))  # empty for people who use Google
+    google_id: Mapped[str | None] = mapped_column(String(64), unique=True, default=None)
     about: Mapped[str] = mapped_column(String(200), default="")  # what they do, in their own words
     is_admin: Mapped[bool] = mapped_column(default=False)
     tweets_used: Mapped[int] = mapped_column(default=0)  # counts towards the allowance
@@ -129,10 +130,15 @@ def _database_url() -> str:
 
 def _add_missing_columns(engine: Engine) -> None:
     """create_all only makes new tables, so add columns that older databases lack."""
-    if "deleted_at" not in {column["name"] for column in inspect(engine).get_columns("scans")}:
-        kind = Scan.__table__.c.deleted_at.type.compile(engine.dialect)
+    for column in (Scan.__table__.c.deleted_at, User.__table__.c.google_id):
+        table = column.table.name
+        if column.name in {existing["name"] for existing in inspect(engine).get_columns(table)}:
+            continue
+        kind = column.type.compile(engine.dialect)
         with engine.begin() as db:
-            db.execute(text(f"ALTER TABLE scans ADD COLUMN deleted_at {kind}"))
+            db.execute(text(f"ALTER TABLE {table} ADD COLUMN {column.name} {kind}"))
+            if column.unique:
+                db.execute(text(f"CREATE UNIQUE INDEX {table}_{column.name}_key ON {table} ({column.name})"))
 
 
 def _copy_old_usage(engine: Engine) -> None:

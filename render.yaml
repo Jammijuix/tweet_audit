@@ -16,6 +16,10 @@ services:
         sync: false
       - key: INVITE_CODE # people need this to sign up
         sync: false
+      - key: GOOGLE_CLIENT_ID # shows the "Continue with Google" button
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
       - key: BREVO_API_KEY # sends "forgot password" emails
         sync: false
       - key: EMAIL_FROM # the sender address you verified in Brevo

@@ -1,9 +1,8 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- the pictures are already small, and there is no image server */
 
-import { Bricolage_Grotesque, Figtree } from "next/font/google";
-import type { StaticImageData } from "next/image";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import amaraNow from "@/images/amara-now.webp";
 import amaraThen from "@/images/amara-then.webp";
 import kofi from "@/images/kofi.webp";
@@ -11,10 +10,9 @@ import lucia from "@/images/lucia.webp";
 import mei from "@/images/mei.webp";
 import tobi from "@/images/tobi.webp";
 import zainab from "@/images/zainab.webp";
-import css from "./HomePage.module.css";
-
-const bricolage = Bricolage_Grotesque({ variable: "--font-home-title", subsets: ["latin"], weight: "800" });
-const figtree = Figtree({ variable: "--font-home-text", subsets: ["latin"] });
+import css from "./site.module.css";
+import { Ending, GooFilter, source, StartButton } from "./HomeParts";
+import { SiteHeader } from "./SiteHeader";
 
 const PEOPLE = [
   {
@@ -69,25 +67,8 @@ const PEOPLE = [
   },
 ];
 
-const CROWD = [lucia, kofi, zainab, tobi, mei];
-
-const STEPS = [
-  {
-    title: "Ask X for your archive",
-    text: "It is in Settings, under Your account. X can take a day or more to send the .zip file.",
-    look: css.pale,
-  },
-  {
-    title: "Say what worries you",
-    text: "Work, old drama, bad takes, or your own words. Type it or send a voice note, in any language.",
-    look: css.marigold,
-  },
-  {
-    title: "Clean up, worst first",
-    text: "You get a short list with a reason for each tweet and a link to it on X. You choose what goes.",
-    look: css.cobalt,
-  },
-];
+/** Heights of the voice note's bars. */
+const WAVE = [14, 26, 44, 30, 52, 38, 20, 46, 58, 34, 22, 40, 54, 28, 16, 36, 48, 24, 12, 30, 42, 20, 10];
 
 const QUESTIONS = [
   {
@@ -109,16 +90,6 @@ const QUESTIONS = [
     answer:
       "It can. That is why every flagged tweet comes with a reason, and why you always have the last word.",
   },
-];
-
-/** Drops under the main button: left %, size and how far each one falls. */
-const DROPS = [
-  [9, 20, 22],
-  [23, 26, 40],
-  [39, 18, 28],
-  [52, 30, 50],
-  [69, 20, 32],
-  [82, 24, 24],
 ];
 
 const START = 52;
@@ -165,8 +136,9 @@ export function HomePage() {
   };
 
   return (
-    <div id="top" className={`home-page ${css.page} ${bricolage.variable} ${figtree.variable}`}>
+    <div id="top" className={`home-page ${css.page}`}>
       <GooFilter />
+      <SiteHeader />
       <section ref={hero} onPointerMove={followMouse} className={css.hero}>
         <div aria-hidden="true" className={`${css.half} ${css.marigold}`}>
           <HeroWords />
@@ -187,8 +159,6 @@ export function HomePage() {
             Offer letter signed. First day is Monday
           </Bubble>
         </div>
-        <Header />
-        <Header copy />
         <div aria-hidden="true" className={css.line}>
           <span className={css.knob}>
             <svg width="30" height="18" viewBox="0 0 30 18" fill="none">
@@ -222,7 +192,7 @@ export function HomePage() {
       </section>
 
       <main>
-        <section id="finds" className={`${css.wrap} ${css.gap}`}>
+        <section className={`${css.wrap} ${css.gap}`}>
           <div className={css.intro}>
             <h2 className={css.title}>Everyone has one.</h2>
             <p>
@@ -255,23 +225,52 @@ export function HomePage() {
               </button>
             ))}
           </div>
+          <Link href="/what-it-finds" className={css.more}>
+            See what it finds
+          </Link>
         </section>
 
-        <section id="how" className={`${css.wrap} ${css.gap}`}>
-          <h2 className={css.title}>One file. Three steps.</h2>
-          <ol className={css.steps}>
-            {STEPS.map((step, i) => (
-              <li key={step.title} className={step.look}>
-                <span aria-hidden="true" className={css.number}>
-                  {i + 1}
-                </span>
-                <span>
-                  <strong>{step.title}</strong>
-                  {step.text}
-                </span>
-              </li>
-            ))}
-          </ol>
+        <section className={`${css.wrap} ${css.gap}`}>
+          <div className={`${css.stat} ${css.coral}`}>
+            <p className={css.number}>47%</p>
+            <div>
+              <h2 className={css.title}>Your tweets meet people before you do.</h2>
+              <p className={css.lead}>
+                Nearly half of hiring managers in a US survey turned someone down, or thought hard about it, over
+                something they saw on social media in the past year.
+              </p>
+              <p className={css.small}>
+                <a href="https://softwarefinder.com/resources/hiring-managers-social-media-recruiting-screening">
+                  Software Finder
+                </a>{" "}
+                asked 805 people in September and October 2026.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className={`${css.wrap} ${css.gap} ${css.pair}`}>
+          <div className={`${css.portrait} ${css.marigold}`}>
+            <img {...source(zainab)} alt="A smiling woman in a headscarf and glasses" />
+          </div>
+          <div>
+            <h2 className={css.title}>Or just say it.</h2>
+            <p className={css.quote}>
+              “I am applying for a visa. Show me anything a stranger could misunderstand.”
+            </p>
+            <div aria-hidden="true" className={css.wave}>
+              {WAVE.map((height, i) => (
+                <i key={i} style={{ height, animationDelay: `-${((i * 37) % 90) / 60}s` }} />
+              ))}
+            </div>
+            <p className={css.lead}>
+              Send a voice note or type it, in any language. It becomes your own check, and every tweet is read with
+              that in mind.
+            </p>
+            <Link href="/how-it-works" className={css.more}>
+              See how it works
+            </Link>
+          </div>
         </section>
 
         <section className={`${css.wrap} ${css.gap} ${css.privacy}`}>
@@ -295,30 +294,10 @@ export function HomePage() {
           </div>
         </section>
 
-        <section className={`${css.ending} ${css.marigold}`}>
-          <h2 className={css.title}>Let your timeline catch up.</h2>
-          <StartButton look={css.cobalt} />
-          <div className={css.crowd}>
-            {CROWD.map((photo) => (
-              <img key={photo.src} {...source(photo)} alt="" />
-            ))}
-          </div>
-        </section>
+        <Ending>Read them before someone else does.</Ending>
       </main>
-
-      <footer className={css.navy}>
-        <div className={`${css.wrap} ${css.footer}`}>
-          <span>TweetAudit. The people and tweets on this page are made up.</span>
-          <span>Not affiliated with X Corp.</span>
-        </div>
-      </footer>
     </div>
   );
-}
-
-/** Sizes are sent along so the page does not jump when a picture arrives. */
-function source({ src, width, height }: StaticImageData) {
-  return { src, width, height };
 }
 
 function HeroWords({ main = false }: { main?: boolean }) {
@@ -336,39 +315,6 @@ function HeroWords({ main = false }: { main?: boolean }) {
   );
 }
 
-/** Drawn twice: the copy is the white one that shows on the blue side of the line. */
-function Header({ copy = false }: { copy?: boolean }) {
-  const tabIndex = copy ? -1 : undefined;
-  return (
-    <header aria-hidden={copy || undefined} className={`${css.header} ${copy ? `${css.cobalt} ${css.right}` : ""}`}>
-      <div className={css.wrap}>
-        <a href="#top" tabIndex={tabIndex} className={css.logo}>
-          <span>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M3 4.5H13M3 8H9.5M3 11.5H7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-            </svg>
-          </span>
-          TweetAudit
-        </a>
-        <nav>
-          <a href="#finds" tabIndex={tabIndex} className={css.wide}>
-            What it finds
-          </a>
-          <a href="#how" tabIndex={tabIndex} className={css.wide}>
-            How it works
-          </a>
-          <a href="#login" tabIndex={tabIndex}>
-            Log in
-          </a>
-          <a href="#signup" tabIndex={tabIndex} className={css.signUp}>
-            Sign up
-          </a>
-        </nav>
-      </div>
-    </header>
-  );
-}
-
 function Bubble({ look, who, label, children }: { look: string; who: string; label: string; children: string }) {
   return (
     <div className={`${css.bubble} ${look}`}>
@@ -376,43 +322,5 @@ function Bubble({ look, who, label, children }: { look: string; who: string; lab
       <p>{children}</p>
       <span>{label}</span>
     </div>
-  );
-}
-
-function StartButton({ look }: { look: string }) {
-  return (
-    <a href="#signup" className={css.start}>
-      <span aria-hidden="true" className={css.goo}>
-        <span className={look} />
-        {DROPS.map(([left, size, fall], i) => (
-          <i
-            key={left}
-            className={look}
-            style={
-              {
-                left: `${left}%`,
-                width: size,
-                height: size,
-                "--fall": `${fall}px`,
-                animationDelay: `${i * -0.8}s`,
-              } as CSSProperties
-            }
-          />
-        ))}
-      </span>
-      <span className={css.label}>Check my tweets</span>
-    </a>
-  );
-}
-
-/** Melts the button and its drops into one shape. */
-function GooFilter() {
-  return (
-    <svg width="0" height="0" aria-hidden="true" className={css.hidden}>
-      <filter id="goo" x="-20%" y="-40%" width="140%" height="260%" colorInterpolationFilters="sRGB">
-        <feGaussianBlur in="SourceGraphic" stdDeviation="7" />
-        <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" />
-      </filter>
-    </svg>
   );
 }

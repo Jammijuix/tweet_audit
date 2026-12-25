@@ -2,10 +2,12 @@ import asyncio
 import json
 import threading
 import time
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 
 from scr import db, main, voice
 from scr.config import settings
@@ -95,6 +97,15 @@ def test_cookie_is_protected(mocker):
     reply = TestClient(main.app).post("/api/auth/signup", json={"email": "a@b.co", "password": "correct horse"})
     cookie = reply.headers["set-cookie"].lower()
     assert "httponly" in cookie and "secure" in cookie and "samesite=lax" in cookie
+
+
+@pytest.mark.parametrize("days_left, status", [(0.9, 200), (0, 401), (20, 401)])
+def test_logins_end_after_a_day_even_older_longer_ones(sign_up, days_left, status):
+    client = sign_up()
+    with db.session() as s:
+        s.query(db.LoginSession).update({"expires_at": db.utcnow() + timedelta(days=days_left)})
+        s.commit()
+    assert client.get("/api/me").status_code == status
 
 
 def test_everything_that_costs_money_needs_a_login(sign_up):
@@ -238,13 +249,20 @@ def test_deleted_scans_leave_history_but_not_admin_totals(sign_up, fake_llm):
     assert ada.get("/api/admin/overview").json()["totals"]["tweets"] == 35
 
 
-def test_older_databases_get_the_new_column():
+def test_older_databases_get_the_new_columns():
     engine = db.connect(str(db.session().get_bind().url.render_as_string(hide_password=False)))
     with engine.begin() as s:
+        s.execute(text("DROP TABLE users"))
+        s.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(254))"))
         s.execute(text("ALTER TABLE scans DROP COLUMN deleted_at"))
     db._add_missing_columns(engine)
     db._add_missing_columns(engine)  # running again is harmless
     assert "deleted_at" in {c["name"] for c in inspect(engine).get_columns("scans")}
+    assert "google_id" in {c["name"] for c in inspect(engine).get_columns("users")}
+    with engine.begin() as s:
+        s.execute(text("INSERT INTO users (id, google_id) VALUES (1, 'a'), (2, NULL), (3, NULL)"))
+    with pytest.raises(IntegrityError), engine.begin() as s:
+        s.execute(text("INSERT INTO users (id, google_id) VALUES (4, 'a')"))
     engine.dispose()
 
 

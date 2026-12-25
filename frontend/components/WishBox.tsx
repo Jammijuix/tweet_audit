@@ -57,7 +57,7 @@ export function WishBox({ text, onChangeText, onSend, onError, isSending, voiceA
   }, [text, isRecording]);
 
   return (
-    <div className="rounded-[18px] border border-[var(--hairline-strong)] bg-[var(--surface-card)] focus-within:border-[var(--text-secondary)] p-2">
+    <div className="rounded-[24px] border border-[var(--hairline-strong)] bg-[var(--surface-card)] focus-within:border-[var(--text-secondary)] p-2">
       <textarea
         ref={textareaRef}
         aria-label="How do you want your account to look?"
@@ -75,10 +75,10 @@ export function WishBox({ text, onChangeText, onSend, onError, isSending, voiceA
           if (text.trim() && status === "idle") onSend(text);
         }}
         placeholder={isRecording ? "Listening" : "How do you want your account to look?"}
-        className="block w-full max-h-[260px] resize-none bg-transparent px-2 pt-1.5 pb-2 text-base sm:text-[13px] leading-[1.5] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:opacity-60"
+        className="block w-full max-h-[260px] resize-none bg-transparent px-2 pt-1.5 pb-2 text-base sm:text-[15px] leading-[1.5] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none disabled:opacity-60"
       />
       <div className="flex items-center gap-1.5">
-        <div className="flex-1 min-w-0 px-2 text-xs text-[var(--text-muted)]" aria-live="polite">
+        <div className="flex-1 min-w-0 px-2 text-[13px] text-[var(--text-muted)]" aria-live="polite">
           {isRecording ? (
             <div ref={waveRef} role="img" aria-label="Listening" className="h-7 flex items-center justify-between gap-px overflow-hidden">
               {Array.from({ length: BARS }, (_, i) => (
