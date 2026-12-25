@@ -1,0 +1,4 @@
+# Tells Heroku to build the Dockerfile. app.json sets up the server, database and settings.
+build:
+  docker:
+    web: Dockerfile

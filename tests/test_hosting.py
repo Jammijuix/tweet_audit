@@ -1,0 +1,70 @@
+"""What a web host needs: signs of life during slow scans, quick answers, and one address."""
+import json
+import time
+from pathlib import Path
+
+import pytest
+
+from scr import custom, main
+from scr.config import settings
+
+
+@pytest.fixture
+def production(mocker):
+    mocker.patch.object(settings, "app_env", "production")
+    mocker.patch.object(settings, "app_url", "https://tweetaudit.app")
+
+
+def test_a_slow_ai_does_not_leave_the_connection_silent(sign_up, mocker):
+    mocker.patch.object(settings, "llm_provider", "openai")
+    mocker.patch.object(settings, "openai_api_key", "key")
+    mocker.patch.object(main, "HEARTBEAT_SECONDS", 0.05)
+
+    def slow(batch, *_):
+        time.sleep(0.3)
+        return {}
+
+    mocker.patch("scr.gateway.check_batch", side_effect=slow)
+    body = {"tweets": [{"id": "1", "full_text": "hello there"}], "persona": "corporate", "username": "ada"}
+    lines = sign_up().post("/api/audit/stream", json=body).text.split("\n")
+    assert lines[:3] == ["", "", ""]
+    assert json.loads(lines[-2])["type"] == "done"
+
+
+def test_a_stuck_ai_gets_an_answer_before_the_host_gives_up(sign_up, mocker):
+    mocker.patch.object(settings, "llm_provider", "openai")
+    mocker.patch.object(settings, "openai_api_key", "key")
+    mocker.patch.object(custom, "MAX_WAIT_SECONDS", 0.1)
+    mocker.patch.object(custom, "complete_json", side_effect=lambda *_: time.sleep(0.5))
+    started = time.monotonic()
+    reply = sign_up().post("/api/custom/rules", json={"text": "old fights"})
+    assert reply.status_code == 502 and "busy" in reply.json()["detail"]
+    assert time.monotonic() - started < 5
+
+
+@pytest.mark.parametrize(
+    "host, proto, goes_to",
+    [
+        ("www.tweetaudit.app", "https", "https://tweetaudit.app/a%20b?reset=1"),
+        ("www.tweetaudit.app", "http", "https://tweetaudit.app/a%20b?reset=1"),
+        ("tweetaudit.app", "http", "https://tweetaudit.app/a%20b?reset=1"),
+        ("name-123.herokuapp.com", "http", "https://name-123.herokuapp.com/a%20b?reset=1"),
+    ],
+)
+def test_visitors_end_up_on_the_secure_main_address(sign_up, production, host, proto, goes_to):
+    reply = sign_up().get(
+        "/a%20b?reset=1", headers={"host": host, "x-forwarded-proto": proto}, follow_redirects=False
+    )
+    assert reply.status_code == 308 and reply.headers["location"] == goes_to
+
+
+@pytest.mark.parametrize("host", ["tweetaudit.app", "name-123.herokuapp.com"])
+def test_the_right_address_is_left_alone(sign_up, production, host):
+    headers = {"host": host, "x-forwarded-proto": "https"}
+    assert sign_up().get("/api/health", headers=headers, follow_redirects=False).status_code == 200
+
+
+def test_heroku_asks_only_for_settings_the_app_reads():
+    setup = json.loads((Path(main.__file__).parent.parent / "app.json").read_text())
+    assert setup["stack"] == "container"
+    assert {name.lower() for name in setup["env"]} <= set(type(settings).model_fields)

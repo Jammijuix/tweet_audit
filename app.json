@@ -1,0 +1,36 @@
+{
+  "name": "TweetAudit",
+  "description": "Finds old tweets worth deleting before someone else does",
+  "repository": "https://github.com/Jammijuix/tweet_audit",
+  "stack": "container",
+  "formation": { "web": { "quantity": 1, "size": "basic" } },
+  "addons": [{ "plan": "heroku-postgresql:essential-0" }],
+  "env": {
+    "OPENAI_API_KEY": {
+      "description": "Checks the tweets and turns voice notes into text"
+    },
+    "INVITE_CODE": {
+      "description": "Make up a code. People need it to sign up, so strangers cannot spend your AI credit"
+    },
+    "LLM_PROVIDER": {
+      "description": "The main AI. Leave it as it is",
+      "value": "openai"
+    },
+    "APP_URL": {
+      "description": "Your site's address, used in password reset emails",
+      "value": "https://tweetaudit.app"
+    },
+    "USER_TWEET_LIMIT": {
+      "description": "Tweets each person can check in total. You can change it later",
+      "value": "50000"
+    },
+    "BREVO_API_KEY": {
+      "description": "Sends password reset emails. Can be added later",
+      "required": false
+    },
+    "EMAIL_FROM": {
+      "description": "The sender address you verified in Brevo. Can be added later",
+      "required": false
+    }
+  }
+}

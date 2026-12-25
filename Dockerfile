@@ -16,4 +16,5 @@ RUN useradd --create-home app
 USER app
 ENV APP_ENV=production PYTHONUNBUFFERED=1
 # One worker, because the AI speed limit is shared inside a single process.
-CMD ["sh", "-c", "exec uvicorn scr.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers"]
+# Hosts allow about 30 seconds to stop, so long scans are ended after 15 and their results saved.
+CMD ["sh", "-c", "exec uvicorn scr.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --timeout-graceful-shutdown 15"]

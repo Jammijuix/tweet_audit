@@ -85,7 +85,7 @@ def transcribe(audio: bytes, content_type: str, seconds: float = 0, live: bool =
             headers={"Authorization": f"Bearer {key}"},
             files={"file": (f"note.{EXTENSIONS[content_type]}", audio, content_type)},
             data={"model": model, "response_format": "json", "prompt": HINT},
-            timeout=60,
+            timeout=25,  # hosts give up on a request after 30 seconds
         )
     except requests.RequestException as exc:
         raise VoiceError(f"Could not reach the transcription service: {type(exc).__name__}") from exc

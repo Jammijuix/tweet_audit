@@ -82,6 +82,7 @@ class RunControl:
         self.kind = kind  # what the money is spent on: scan, custom or test
         self.gate = gate or RateGate(tokens_per_minute)
         self.quick = False  # True when another AI can take over, so retry less and never wait
+        self.timeout = 60  # seconds to wait for one reply
         self.models: list[str] = []
         self.cancelled = threading.Event()
         self.slowdowns = 0
@@ -154,6 +155,7 @@ class BatchControl:
 
     def __init__(self, run: RunControl, gate: RateGate, quick: bool):
         self.run, self.gate, self.quick = run, gate, quick
+        self.timeout = min(run.timeout, 30) if quick else run.timeout
         self.estimate_tokens = run.estimate_tokens
         self.record_usage = run.record_usage
         self.wait = run.wait

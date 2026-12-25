@@ -135,7 +135,19 @@ python -m scr.make_admin you@example.com
 
 ## Put it online
 
-The [`Dockerfile`](Dockerfile) builds the website and backend into one app, and [`render.yaml`](render.yaml) sets it up on Render's free plan.
+The [`Dockerfile`](Dockerfile) builds the website and backend into one app that runs on Heroku or Render.
+
+### Heroku
+
+[![Deploy to Heroku](https://www.herokucdn.com/deploy/button.svg)](https://www.heroku.com/deploy?template=https://github.com/Jammijuix/tweet_audit)
+
+The button uses [`app.json`](app.json) to set up a Basic server and a Postgres database, about $12 a month together. Fill in your OpenAI key and make up an invite code. If you are not using tweetaudit.app, change `APP_URL` to your own address.
+
+To open the admin page, sign up on the site, then choose **More > Run console** in the Heroku dashboard and run `python -m scr.make_admin you@example.com`.
+
+### Render
+
+[`render.yaml`](render.yaml) sets it up on Render's free plan.
 
 1. Create a free Postgres database at [Neon](https://neon.com) and copy its connection string.
 2. In [Render](https://render.com), choose **New > Blueprint** and pick your copy of this repository.
@@ -166,6 +178,7 @@ tweet_audit/
 │   ├── accounts.py               Sign up, log in, profile and password reset
 │   ├── activity.py               Scan history, allowances and admin totals
 │   ├── db.py                     Database tables
+│   ├── web_address.py            Keeps visitors on one secure address
 │   ├── mailer.py                 Sends password reset emails
 │   ├── make_admin.py             Gives an account access to the admin page
 │   ├── config.py                 Reads the settings in .env
@@ -224,6 +237,8 @@ tweet_audit/
 ├── docs/                         Pictures in this README
 ├── Dockerfile                    Builds the website and backend into one app
 ├── render.yaml                   Hosting setup for Render
+├── heroku.yml                    Tells Heroku to use the Dockerfile
+├── app.json                      Hosting setup for Heroku
 ├── share.sh                      Runs the whole app on one port to share it
 ├── requirements.txt              Python packages
 ├── config.example.json           Example settings file from the first version
