@@ -54,7 +54,10 @@ async def lifespan(_: FastAPI):
     await asyncio.to_thread(ai_usage.save)
 
 
-app = FastAPI(title="TweetAudit App", lifespan=lifespan)
+# The automatic /docs pages describe the whole backend, so they stay off when hosted.
+app = FastAPI(
+    title="TweetAudit App", lifespan=lifespan, openapi_url=None if settings.is_production else "/openapi.json"
+)
 app.include_router(accounts.router)
 app.include_router(activity.router)
 app.include_router(custom.router)
@@ -98,7 +101,7 @@ async def health():
     return {"status": "online"}
 
 
-@app.get("/api/providers")
+@app.get("/api/providers", dependencies=[Depends(admin_user)])
 async def list_providers():
     return {
         "default_provider": normalize_provider(),

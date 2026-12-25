@@ -68,3 +68,11 @@ def test_heroku_asks_only_for_settings_the_app_reads():
     setup = json.loads((Path(main.__file__).parent.parent / "app.json").read_text())
     assert setup["stack"] == "container"
     assert {name.lower() for name in setup["env"]} <= set(type(settings).model_fields)
+
+
+def test_only_admins_can_see_which_ai_is_used(sign_up):
+    client = sign_up(email="bola@example.com")
+    assert client.get("/api/providers").status_code == 403
+    client.cookies.clear()
+    assert client.get("/api/providers").status_code == 401
+    assert sign_up(admin=True).get("/api/providers").status_code == 200
