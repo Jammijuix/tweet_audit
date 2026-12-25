@@ -24,6 +24,14 @@
       "description": "Tweets each person can check in total. You can change it later",
       "value": "50000"
     },
+    "GOOGLE_CLIENT_ID": {
+      "description": "Shows the Continue with Google button. Can be added later",
+      "required": false
+    },
+    "GOOGLE_CLIENT_SECRET": {
+      "description": "Goes with the one above. Can be added later",
+      "required": false
+    },
     "BREVO_API_KEY": {
       "description": "Sends password reset emails. Can be added later",
       "required": false

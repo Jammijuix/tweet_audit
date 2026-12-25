@@ -102,9 +102,9 @@ export function AuditConfigPanel({
   ].filter(Boolean);
 
   const rangeButton = (active: boolean) =>
-    `h-9 rounded-[6px] text-xs transition-colors duration-150 cursor-pointer disabled:opacity-40 ${
+    `h-10 rounded-full text-[14px] transition-colors duration-150 cursor-pointer disabled:opacity-40 ${
       active
-        ? "bg-[var(--accent-fill)] text-[var(--accent-ink)] font-medium"
+        ? "bg-[var(--accent-fill)] text-[var(--accent-ink)] font-semibold"
         : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
     }`;
 
@@ -114,10 +114,10 @@ export function AuditConfigPanel({
         type="button"
         onClick={onToggleOpen}
         aria-expanded={open}
-        className="w-full h-11 px-3.5 flex items-center gap-2 text-left text-[13px] cursor-pointer"
+        className="w-full h-11 px-3.5 flex items-center gap-2 text-left text-[15px] cursor-pointer"
       >
         <span className="flex-1 truncate">
-          <span className="font-medium">{open ? "Scan settings" : persona.label}</span>
+          <span className="font-semibold">{open ? "Scan settings" : persona.label}</span>
           {!open && startDate && (
             <span className="text-[var(--text-muted)] tabular-nums">
               {` · ${startDate.slice(0, 4)}${endDate.slice(0, 4) === startDate.slice(0, 4) ? "" : `–${endDate.slice(0, 4)}`}`}
@@ -151,7 +151,7 @@ export function AuditConfigPanel({
             <CustomPersona wish={wish} onChange={onChangeWish} voiceAvailable={voiceAvailable} disabled={disabled} />
           </div>
         )}
-        <p className="text-xs text-[var(--text-secondary)]">
+        <p className="text-[13px] text-[var(--text-secondary)]">
           {about ? `Judged as: ${about}. ` : "Add your work for fairer results. "}
           <button type="button" onClick={onEditProfile} className={LINK_BUTTON}>
             {about ? "Change" : "Add it"}
@@ -161,8 +161,8 @@ export function AuditConfigPanel({
 
       {ranges.length > 0 && (
         <fieldset disabled={disabled} className="space-y-1.5">
-          <legend className="text-[13px] font-medium mb-1.5">Date range</legend>
-          <div className="grid grid-cols-4 gap-0.5 p-0.5 rounded-[8px] bg-[var(--surface-raised)]">
+          <legend className="text-[15px] font-semibold mb-1.5">Date range</legend>
+          <div className="grid grid-cols-4 gap-0.5 p-0.5 rounded-full bg-[var(--surface-raised)]">
             {ranges.map((range) => (
               <button
                 key={range.label}
@@ -200,11 +200,11 @@ export function AuditConfigPanel({
               onPickExact={() => setWholeYear(false)}
             />
           )}
-          <p aria-live="polite" className="pt-1 text-[13px] tabular-nums">
-            <span className="font-medium">{rangeTotal.toLocaleString()}</span>
+          <p aria-live="polite" className="pt-1 text-[15px] tabular-nums">
+            <span className="font-semibold">{rangeTotal.toLocaleString()}</span>
             {` ${rangeTotal === 1 ? "tweet" : "tweets"} in these dates`}
             {skipped.length > 0 && (
-              <span className="block text-xs text-[var(--text-muted)]">Skipping {skipped.join(", ")}</span>
+              <span className="block text-[13px] text-[var(--text-muted)]">Skipping {skipped.join(", ")}</span>
             )}
           </p>
         </fieldset>
@@ -240,7 +240,7 @@ export function AuditConfigPanel({
         </Field>
       </div>
 
-      <div className="space-y-2 text-xs text-[var(--text-secondary)]">
+      <div className="space-y-2 text-[13px] text-[var(--text-secondary)]">
         <label className="flex items-center gap-2 cursor-pointer">
           <input
             type="checkbox"

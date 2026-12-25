@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { apiJson, type Me } from "@/lib/api";
-import { CARD, INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/lib/ui";
+import { CARD, INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON, TITLE } from "@/lib/ui";
 import { Field } from "./AuthScreen";
 
 interface ProfileViewProps {
@@ -35,9 +35,9 @@ export function ProfileView({ me, isAuditing, onChangeMe }: ProfileViewProps) {
   };
 
   return (
-    <section className="max-w-[480px] space-y-4">
-      <h1 className="text-[22px] font-medium tracking-[-0.02em]">Profile</h1>
-      <form onSubmit={save} className={`${CARD} p-4 space-y-3.5`}>
+    <section className="max-w-[560px] mx-auto space-y-4">
+      <h1 className={TITLE}>Profile</h1>
+      <form onSubmit={save} className={`${CARD} p-5 space-y-3.5`}>
         <Field
           label="What do you do?"
           hint="Normal posts for your work are kept. A sex educator talking about sex is not flagged, but hate or harassment always is"
@@ -54,7 +54,7 @@ export function ProfileView({ me, isAuditing, onChangeMe }: ProfileViewProps) {
           Save
         </button>
       </form>
-      <div className={`${CARD} p-4 flex flex-wrap items-center justify-between gap-3 text-[13px]`}>
+      <div className={`${CARD} p-5 flex flex-wrap items-center justify-between gap-3 text-[15px]`}>
         <div className="min-w-0">
           <p className="truncate">{me.email}</p>
           {me.tweets_left !== null && (
@@ -68,7 +68,7 @@ export function ProfileView({ me, isAuditing, onChangeMe }: ProfileViewProps) {
         </button>
       </div>
       {note && (
-        <p role="status" className="text-[13px] text-[var(--text-secondary)]">
+        <p role="status" className="text-[15px] text-[var(--text-secondary)]">
           {note}
         </p>
       )}

@@ -38,7 +38,7 @@ export function AiSpending({ ais, onChange }: { ais: AiAccount[]; onChange: (ais
       {warnings.length > 0 && (
         <div
           role="alert"
-          className="rounded-[12px] border border-[var(--negative)]/25 bg-[var(--negative)]/10 px-4 py-3 text-[13px] flex items-start gap-2.5"
+          className="rounded-[24px] border border-[var(--negative)]/25 bg-[var(--negative)]/10 px-4 py-3 text-[15px] flex items-start gap-2.5"
         >
           <AlertCircle className="h-4 w-4 text-[var(--negative)] shrink-0 mt-0.5" strokeWidth={1.5} />
           <ul className="space-y-1 min-w-0">
@@ -49,7 +49,7 @@ export function AiSpending({ ais, onChange }: { ais: AiAccount[]; onChange: (ais
         </div>
       )}
       <div className={CARD}>
-        <h2 className="text-[14px] font-medium px-4 pt-3.5 pb-2">AI spending</h2>
+        <h2 className="text-[16px] font-semibold px-4 pt-3.5 pb-2">AI spending</h2>
         {ais.map((ai) => (
           <AiRow key={ai.provider} ai={ai} onChange={onChange} />
         ))}
@@ -84,10 +84,10 @@ function AiRow({ ai, onChange }: { ai: AiAccount; onChange: (ais: AiAccount[]) =
   };
 
   return (
-    <div className="border-t border-[var(--hairline)] px-4 py-3 text-[13px] grid gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+    <div className="border-t border-[var(--hairline)] px-4 py-3 text-[15px] grid gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0 space-y-0.5">
         <p>
-          <span className="font-medium">{ai.label}</span>
+          <span className="font-semibold">{ai.label}</span>
           <span className="text-[var(--text-muted)]">{` ${ai.models.join(", ")}`}</span>
         </p>
         <p className="tabular-nums text-[var(--text-secondary)]">
@@ -95,14 +95,14 @@ function AiRow({ ai, onChange }: { ai: AiAccount; onChange: (ais: AiAccount[]) =
           {compact.format(ai.input_tokens + ai.output_tokens)} tokens
         </p>
         {kinds.length > 1 && (
-          <p className="text-xs text-[var(--text-muted)] tabular-nums">
+          <p className="text-[13px] text-[var(--text-muted)] tabular-nums">
             {kinds.map(([kind, cost]) => `${KINDS[kind] ?? kind} ${money(cost)}`).join(" · ")}
           </p>
         )}
         {ai.unpriced_calls > 0 && (
-          <p className="text-xs text-[var(--text-muted)]">Some calls have no known price, so the real cost is higher</p>
+          <p className="text-[13px] text-[var(--text-muted)]">Some calls have no known price, so the real cost is higher</p>
         )}
-        {ai.problem && <p className="text-xs text-[var(--negative)]">{ai.problem} the last time it was used</p>}
+        {ai.problem && <p className="text-[13px] text-[var(--negative)]">{ai.problem} the last time it was used</p>}
       </div>
       {draft === null ? (
         <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1">
@@ -111,10 +111,10 @@ function AiRow({ ai, onChange }: { ai: AiAccount; onChange: (ais: AiAccount[]) =
               <span className="text-[var(--text-muted)]">Credit not set</span>
             ) : (
               <>
-                <span className={ai.credit_level === "ok" ? "font-medium" : "font-medium text-[var(--negative)]"}>
+                <span className={ai.credit_level === "ok" ? "font-semibold" : "font-semibold text-[var(--negative)]"}>
                   About {money(ai.credit_left_usd)} left
                 </span>
-                <span className="block text-xs text-[var(--text-muted)]">
+                <span className="block text-[13px] text-[var(--text-muted)]">
                   {lasts(ai) || (ai.credit_set_at ? `set ${formatTweetDate(ai.credit_set_at)}` : "")}
                 </span>
               </>
@@ -127,7 +127,7 @@ function AiRow({ ai, onChange }: { ai: AiAccount; onChange: (ais: AiAccount[]) =
               setDraft("");
               setError("");
             }}
-            className="text-xs underline underline-offset-4 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="text-[13px] underline underline-offset-4 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             Update credit
           </button>
@@ -151,7 +151,7 @@ function AiRow({ ai, onChange }: { ai: AiAccount; onChange: (ais: AiAccount[]) =
               Cancel
             </button>
           </div>
-          <p role="status" className={`text-xs ${error ? "text-[var(--negative)]" : "text-[var(--text-muted)]"}`}>
+          <p role="status" className={`text-[13px] ${error ? "text-[var(--negative)]" : "text-[var(--text-muted)]"}`}>
             {error || `Copy the balance from ${ai.label}'s billing page`}
           </p>
         </form>

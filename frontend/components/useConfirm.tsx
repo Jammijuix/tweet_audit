@@ -62,16 +62,16 @@ export function useConfirm(): [(question: Question) => Promise<boolean>, React.R
       onClick={(e) => {
         if (e.target === e.currentTarget) close(false); // a click outside the card
       }}
-      className={`confirm m-auto w-[min(340px,calc(100vw-32px))] rounded-[16px] border border-[var(--hairline-strong)] bg-[var(--surface-card)] text-[var(--text-primary)] shadow-xl ${
+      className={`confirm m-auto w-[min(340px,calc(100vw-32px))] rounded-[28px] border border-[var(--hairline-strong)] bg-[var(--surface-card)] text-[var(--text-primary)] shadow-xl ${
         isClosing ? "confirm-closing" : ""
       }`}
     >
       <div className="p-4 space-y-4">
         <div className="space-y-1.5">
-          <h2 id={`${id}-title`} className="text-[15px] font-medium">
+          <h2 id={`${id}-title`} className="text-[17px] font-semibold">
             {question.title}
           </h2>
-          <p id={`${id}-text`} className="text-[13px] leading-[1.5] text-[var(--text-secondary)]">
+          <p id={`${id}-text`} className="text-[15px] leading-[1.5] text-[var(--text-secondary)]">
             {question.text}
           </p>
         </div>

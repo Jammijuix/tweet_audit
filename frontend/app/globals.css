@@ -4,55 +4,71 @@
 @source "../components";
 
 :root {
-  --surface-deep: #f4f4f5;
-  --surface-page: #fafafa;
+  --surface-deep: #eef1ff;
+  --surface-page: #ffffff;
   --surface-card: #ffffff;
-  --surface-raised: #f4f4f5;
-  --surface-hover: #ececef;
-  --hairline: rgba(23, 23, 23, 0.08);
-  --hairline-strong: rgba(23, 23, 23, 0.16);
-  --text-primary: #171717;
-  --text-secondary: #525252;
-  --text-muted: #737373;
-  --accent-fill: #171717;
-  --accent-fill-hover: #2b2b2b;
+  --surface-raised: #f1f4ff;
+  --surface-hover: #e4e9ff;
+  --hairline: #dfe4f5;
+  --hairline-strong: #b9c2e2;
+  --text-primary: #14204a;
+  --text-secondary: #48527a;
+  --text-muted: #5d678f;
+  --accent-fill: #1f45ff;
+  --accent-fill-hover: #1637d9;
   --accent-ink: #ffffff;
-  --positive: #16a34a;
-  --negative: #dc2626;
+  --positive: #0e7a4b;
+  --negative: #c02f16;
+  --chart: #1f45ff;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
 }
 
 .dark {
-  --surface-deep: #0f0f10;
-  --surface-page: #141415;
-  --surface-card: #19191b;
-  --surface-raised: #232325;
-  --surface-hover: #2c2c2f;
-  --hairline: rgba(237, 237, 237, 0.08);
-  --hairline-strong: rgba(237, 237, 237, 0.16);
-  --text-primary: #ededed;
-  --text-secondary: #a1a1a6;
-  --text-muted: #85858b;
-  --accent-fill: #ededed;
-  --accent-fill-hover: #ffffff;
-  --accent-ink: #141415;
-  --positive: #4cc38a;
-  --negative: #e5484d;
+  --surface-deep: #0a1130;
+  --surface-page: #0a1130;
+  --surface-card: #151f4a;
+  --surface-raised: #1d2959;
+  --surface-hover: #283569;
+  --hairline: #26326a;
+  --hairline-strong: #4a588f;
+  --text-primary: #f3f5ff;
+  --text-secondary: #bcc6ea;
+  --text-muted: #a0abd6;
+  --accent-fill: #ffb400;
+  --accent-fill-hover: #ffc53a;
+  --accent-ink: #14204a;
+  --positive: #6fdcae;
+  --negative: #ff9a86;
+  --chart: #6f8aff;
   color-scheme: dark;
 }
 
 @theme inline {
   --color-background: var(--surface-page);
   --color-foreground: var(--text-primary);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-text);
+  --font-heading: var(--font-title);
+}
+
+:focus-visible {
+  outline: 3px solid #ff7a3d;
+  outline-offset: 3px;
 }
 
 html,
 body {
   background-color: var(--surface-page);
   color: var(--text-primary);
+}
+
+/* The browser's own arrow sits too close to a rounded edge. */
+select {
+  appearance: none;
+  padding-right: 34px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%237d89bb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
 }
 
 /* Logged-in people see "Loading" instead of the home page while their account is checked. */
@@ -69,7 +85,7 @@ body {
   animation: confirm-in 260ms var(--ease-out);
 }
 .confirm::backdrop {
-  background: rgba(0, 0, 0, 0.28);
+  background: rgba(10, 17, 48, 0.55);
   animation: confirm-fade 200ms ease-out;
 }
 .confirm-closing,
@@ -81,10 +97,6 @@ body {
 }
 .confirm-closing {
   transform: scale(0.97);
-}
-.confirm button:focus-visible {
-  outline: 2px solid var(--text-secondary);
-  outline-offset: 2px;
 }
 @keyframes confirm-in {
   from {

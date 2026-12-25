@@ -44,9 +44,9 @@ export function UploadDropzone({
   return (
     <div className="space-y-3">
       {extractingStatus ? (
-        <div className="rounded-[12px] border border-[var(--hairline)] bg-[var(--surface-card)] p-5 text-center space-y-2">
+        <div className="rounded-[24px] border border-[var(--hairline)] bg-[var(--surface-card)] p-5 text-center space-y-2">
           <Loader2 className="h-4 w-4 text-[var(--text-secondary)] animate-spin mx-auto" strokeWidth={1.5} />
-          <p className="text-[13px] text-[var(--text-primary)]">{extractingStatus}</p>
+          <p className="text-[15px] text-[var(--text-primary)]">{extractingStatus}</p>
         </div>
       ) : !summary ? (
         <div
@@ -65,7 +65,7 @@ export function UploadDropzone({
               inputRef.current?.click();
             }
           }}
-          className={`rounded-[12px] border border-dashed p-5 text-center transition-colors duration-150 cursor-pointer ${
+          className={`rounded-[24px] border border-dashed p-5 text-center transition-colors duration-150 cursor-pointer ${
             isDragging
               ? "border-[var(--hairline-strong)] bg-[var(--surface-raised)]"
               : "border-[var(--hairline-strong)] bg-[var(--surface-card)] hover:bg-[var(--surface-raised)]"
@@ -80,10 +80,10 @@ export function UploadDropzone({
             className="hidden"
           />
           <Upload className="h-4 w-4 text-[var(--text-muted)] mx-auto mb-2" strokeWidth={1.5} />
-          <p className="text-[13px] font-medium text-[var(--text-primary)]">
+          <p className="text-[15px] font-semibold text-[var(--text-primary)]">
             Choose your X archive (.zip or tweets.js)
           </p>
-          <p className="text-xs text-[var(--text-muted)] mt-1">
+          <p className="text-[13px] text-[var(--text-muted)] mt-1">
             Tweets are checked by AI but never saved on our server
           </p>
         </div>
@@ -92,7 +92,7 @@ export function UploadDropzone({
       )}
 
       {error && (
-        <div className="flex items-start gap-2 rounded-[8px] border border-[var(--negative)]/25 bg-[var(--negative)]/10 px-3 py-2 text-xs text-[var(--text-primary)]">
+        <div className="flex items-start gap-2 rounded-[14px] border border-[var(--negative)]/25 bg-[var(--negative)]/10 px-3 py-2 text-[13px] text-[var(--text-primary)]">
           <AlertCircle className="h-4 w-4 text-[var(--negative)] shrink-0 mt-0.5" strokeWidth={1.5} />
           <span>{error}</span>
         </div>

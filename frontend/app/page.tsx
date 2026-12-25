@@ -6,7 +6,7 @@ import { AuthScreen } from "@/components/AuthScreen";
 import { HomePage } from "@/components/HomePage";
 import { ApiError, apiJson, type Me } from "@/lib/api";
 import { SECONDARY_BUTTON } from "@/lib/ui";
-import { forgetMember, isMember, rememberMember } from "@/lib/member";
+import { forgetMember, rememberMember } from "@/lib/member";
 
 const SLOW_START_MS = 3000;
 
@@ -23,8 +23,10 @@ export default function Page() {
   const [note, setNote] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [resetToken, setResetToken] = useState("");
+  const [googleProblem, setGoogleProblem] = useState("");
 
-  // The address says what to show: /#signup, /#login, or /#reset=<secret> from a password email.
+  // The address says what to show: /#signup, /#login, /#reset=<secret> from a
+  // password email, or /#google=<problem> when signing in with Google did not work.
   useEffect(() => {
     const readAddress = () => {
       const { hash, pathname } = window.location;
@@ -32,7 +34,10 @@ export default function Page() {
       // Take the secret out of the address bar.
       if (token) window.history.replaceState(null, "", pathname);
       setResetToken(token);
-      setScreen(hash === "#signup" ? "signup" : hash === "#login" ? "login" : "home");
+      const problem = /^#google=(\w+)$/.exec(hash)?.[1] ?? "";
+      setGoogleProblem(problem);
+      const signUp = hash === "#signup" || problem === "invite";
+      setScreen(signUp ? "signup" : hash === "#login" || problem ? "login" : "home");
     };
     queueMicrotask(readAddress);
     window.addEventListener("hashchange", readAddress);
@@ -55,9 +60,8 @@ export default function Page() {
       .catch((err: unknown) => {
         if (ignore) return;
         if (err instanceof ApiError && err.status === 401) {
+          forgetMember();
           setMe(null);
-          // Someone who has an account here wants to log in again, not read about the app.
-          if (isMember()) setScreen((now) => (now === "home" ? "login" : now));
         } else setNote(err instanceof Error ? err.message : String(err));
       })
       .finally(() => window.clearTimeout(timer));
@@ -105,7 +109,7 @@ export default function Page() {
 
   if (resetToken) return <AuthScreen key={resetToken} start="reset" resetToken={resetToken} onLogin={logIn} />;
   if (me) return <AuditWorkspace key={me.email} me={me} onChangeMe={changeMe} onRefreshMe={refreshMe} />;
-  if (screen !== "home") return <AuthScreen key={screen} start={screen} onLogin={logIn} />;
+  if (screen !== "home") return <AuthScreen key={screen + googleProblem} start={screen} googleProblem={googleProblem} onLogin={logIn} />;
   return (
     <>
       <HomePage />
@@ -125,7 +129,7 @@ export default function Page() {
 function Loading({ note = "", onRetry }: { note?: string; onRetry?: () => void }) {
   return (
     <main className="loading-page flex flex-1 min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
-      <p role="status" className="text-[14px] text-[var(--text-secondary)]">
+      <p role="status" className="text-[16px] text-[var(--text-secondary)]">
         {note || "Loading"}
       </p>
       {note && (

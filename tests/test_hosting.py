@@ -94,5 +94,26 @@ def test_the_website_sends_small_files_and_lets_browsers_keep_them(tmp_path):
     assert script.headers["content-encoding"] == "gzip" and "immutable" in script.headers["cache-control"]
     picture = site.get("/_next/static/face.webp")
     assert "content-encoding" not in picture.headers and "immutable" in picture.headers["cache-control"]
-    with pytest.raises(Exception, match="404"):
-        site.get("/_next/static/gone.js")
+
+
+def test_an_unknown_address_shows_the_not_found_page(tmp_path):
+    (tmp_path / "404.html").write_text("we can find your old tweets")
+    reply = TestClient(Website(tmp_path)).get("/no/such/page")
+    assert reply.status_code == 404 and "old tweets" in reply.text
+
+
+def test_every_page_has_a_short_address(tmp_path):
+    (tmp_path / "how-it-works").mkdir()  # Next.js also makes a folder with this name
+    (tmp_path / "how-it-works.html").write_text("three steps")
+    (tmp_path / "404.html").write_text("not here")
+    site = TestClient(Website(tmp_path))
+    assert site.get("/how-it-works").text == "three steps"
+    assert site.get("/how-it-works/").text == "three steps"
+    assert site.get("/how-it-worked").status_code == 404
+
+
+def test_iphones_can_ask_for_part_of_the_video(tmp_path):
+    (tmp_path / "video.mp4").write_bytes(bytes(range(200)) * 20)
+    reply = TestClient(Website(tmp_path)).get("/video.mp4", headers={"range": "bytes=0-9"})
+    assert reply.status_code == 206 and reply.content == bytes(range(10))
+    assert "content-encoding" not in reply.headers

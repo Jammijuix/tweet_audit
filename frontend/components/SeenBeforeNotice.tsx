@@ -23,10 +23,10 @@ export function SeenBeforeNotice({
   onSeeOther,
 }: SeenBeforeNoticeProps) {
   return (
-    <section role="status" className={`${CARD} p-4 space-y-3`}>
+    <section role="status" className={`${CARD} p-5 space-y-3`}>
       <div className="space-y-1">
-        <h2 className="text-[15px] font-medium">You have checked these tweets before</h2>
-        <p className="text-[13px] leading-[1.5] text-[var(--text-secondary)]">
+        <h2 className="text-[17px] font-semibold">You have checked these tweets before</h2>
+        <p className="text-[15px] leading-[1.5] text-[var(--text-secondary)]">
           {!hasResults
             ? `Your earlier results are under "${otherLabel}"`
             : uncheckedCount > 0

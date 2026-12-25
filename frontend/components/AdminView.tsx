@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { apiJson, type AdminOverview } from "@/lib/api";
 import { formatTweetDate } from "@/lib/archivePreview";
-import { CARD } from "@/lib/ui";
+import { CARD, TITLE } from "@/lib/ui";
 import { AiSpending, money } from "./AiSpending";
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
@@ -22,7 +22,7 @@ export function AdminView({ onRefreshMe }: { onRefreshMe: () => Promise<void> })
 
   if (!data) {
     return (
-      <p role="status" className="text-[13px] text-[var(--text-secondary)]">
+      <p role="status" className="text-[15px] text-[var(--text-secondary)]">
         {error || "Loading"}
       </p>
     );
@@ -43,13 +43,13 @@ export function AdminView({ onRefreshMe }: { onRefreshMe: () => Promise<void> })
 
   return (
     <section className="space-y-5">
-      <h1 className="text-[22px] font-medium tracking-[-0.02em]">Admin</h1>
+      <h1 className={TITLE}>Admin</h1>
       <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
         {stats.map((stat) => (
           <div key={stat.label} className={`${CARD} px-3.5 py-3`}>
-            <dt className="text-xs text-[var(--text-muted)]">{stat.label}</dt>
-            <dd className="text-[22px] leading-tight font-medium mt-0.5">{stat.value}</dd>
-            <dd className="text-xs text-[var(--text-muted)] mt-0.5">{stat.note}</dd>
+            <dt className="text-[13px] text-[var(--text-muted)]">{stat.label}</dt>
+            <dd className="text-[22px] leading-tight font-semibold mt-0.5">{stat.value}</dd>
+            <dd className="text-[13px] text-[var(--text-muted)] mt-0.5">{stat.note}</dd>
           </div>
         ))}
       </dl>
@@ -62,7 +62,7 @@ export function AdminView({ onRefreshMe }: { onRefreshMe: () => Promise<void> })
         }}
       />
       {t.tweets > 0 && (
-        <p className="text-xs text-[var(--text-muted)]">
+        <p className="text-[13px] text-[var(--text-muted)]">
           Costs are estimates from list prices. Checking 10,000 tweets has cost about{" "}
           {money((t.scan_cost_usd / t.tweets) * 10_000)}
         </p>
@@ -120,10 +120,10 @@ function DailyChart({ days }: { days: AdminOverview["days"] }) {
     new Date(`${day}T00:00:00Z`).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
 
   return (
-    <figure className={`${CARD} p-4`}>
+    <figure className={`${CARD} p-5`}>
       <figcaption className="flex flex-wrap justify-between gap-x-4 gap-y-1 mb-3">
-        <span className="text-[14px] font-medium">Tweets checked per day</span>
-        <span className="text-xs text-[var(--text-secondary)] tabular-nums" aria-live="polite">
+        <span className="text-[16px] font-semibold">Tweets checked per day</span>
+        <span className="text-[13px] text-[var(--text-secondary)] tabular-nums" aria-live="polite">
           {shown
             ? `${label(shown.day)}: ${full.format(shown.tweets)} tweets, ${shown.scans} scans, ${money(shown.cost)}`
             : `Last 30 days, busiest day ${full.format(Math.max(...bars.map((b) => b.tweets)))}`}
@@ -141,7 +141,7 @@ function DailyChart({ days }: { days: AdminOverview["days"] }) {
             className="flex-1 min-w-0 px-px flex items-end focus:outline-none"
           >
             <span
-              className={`w-full max-w-6 mx-auto rounded-t-[4px] bg-[#257de0] dark:bg-[#338ced] ${
+              className={`w-full max-w-6 mx-auto rounded-t-[4px] bg-[var(--chart)] ${
                 active === null || active === i ? "" : "opacity-50"
               }`}
               style={{ height: bar.tweets ? `max(3px, ${(bar.tweets / peak) * 100}%)` : 0 }}
@@ -149,7 +149,7 @@ function DailyChart({ days }: { days: AdminOverview["days"] }) {
           </button>
         ))}
       </div>
-      <div className="flex justify-between text-xs text-[var(--text-muted)] mt-1.5">
+      <div className="flex justify-between text-[13px] text-[var(--text-muted)] mt-1.5">
         <span>{label(bars[0].day)}</span>
         <span>{label(bars[29].day)}</span>
       </div>
@@ -160,14 +160,14 @@ function DailyChart({ days }: { days: AdminOverview["days"] }) {
 function Table({ title, head, rows }: { title: string; head: string[]; rows: string[][] }) {
   return (
     <div className={CARD}>
-      <h2 className="text-[14px] font-medium px-4 pt-3.5 pb-2">{title}</h2>
+      <h2 className="text-[16px] font-semibold px-4 pt-3.5 pb-2">{title}</h2>
       {rows.length === 0 ? (
-        <p className="px-4 pb-4 text-[13px] text-[var(--text-muted)]">Nothing yet</p>
+        <p className="px-4 pb-4 text-[15px] text-[var(--text-muted)]">Nothing yet</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-[13px] whitespace-nowrap">
+          <table className="w-full text-[15px] whitespace-nowrap">
             <thead>
-              <tr className="text-left text-xs text-[var(--text-muted)]">
+              <tr className="text-left text-[13px] text-[var(--text-muted)]">
                 {head.map((name) => (
                   <th key={name} scope="col" className="font-normal px-4 py-2">
                     {name}

@@ -11,7 +11,7 @@ from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
-from scr import accounts, activity, custom, db, gateway, usage as ai_usage
+from scr import accounts, activity, custom, db, gateway, google_login, usage as ai_usage
 from scr.accounts import admin_user, current_user
 from scr.config import settings
 from scr.parser import parse_archive_bytes
@@ -59,6 +59,7 @@ app = FastAPI(
     title="TweetAudit App", lifespan=lifespan, openapi_url=None if settings.is_production else "/openapi.json"
 )
 app.include_router(accounts.router)
+app.include_router(google_login.router)
 app.include_router(activity.router)
 app.include_router(custom.router)
 shared_limits = SharedLimits()

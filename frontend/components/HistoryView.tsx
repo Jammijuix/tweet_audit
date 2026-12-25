@@ -6,7 +6,7 @@ import { apiJson, type ScanSummary } from "@/lib/api";
 import { formatTweetDate } from "@/lib/archivePreview";
 import { loadScanLink, type ScanLink } from "@/lib/scanLinks";
 import { PERSONAS } from "@/lib/types";
-import { CARD, SECONDARY_BUTTON } from "@/lib/ui";
+import { CARD, SECONDARY_BUTTON, TITLE } from "@/lib/ui";
 import { useConfirm } from "./useConfirm";
 
 interface HistoryViewProps {
@@ -81,12 +81,12 @@ export function HistoryView({ isAuditing, onOpen, onDeleted }: HistoryViewProps)
   }, []);
 
   return (
-    <section className="max-w-[760px] space-y-4">
+    <section className="max-w-[860px] mx-auto space-y-4">
       {confirmDialog}
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-[22px] font-medium tracking-[-0.02em]">Your scans</h1>
-          <p className="text-[13px] text-[var(--text-secondary)]">
+          <h1 className={TITLE}>Your scans</h1>
+          <p className="text-[15px] text-[var(--text-secondary)]">
             We save only these totals. The tweets themselves are in the browser you scanned with
           </p>
         </div>
@@ -102,14 +102,14 @@ export function HistoryView({ isAuditing, onOpen, onDeleted }: HistoryViewProps)
         )}
       </div>
       {isAuditing && (
-        <p role="status" className={`${CARD} px-4 py-3 text-[13px]`}>
+        <p role="status" className={`${CARD} px-5 py-4 text-[15px]`}>
           A scan is running. You can open or delete old results when it finishes or you pause it
         </p>
       )}
-      {error && <p role="alert" className="text-[13px] text-[var(--negative)]">{error}</p>}
-      {!scans && !error && <p className="text-[13px] text-[var(--text-muted)]">Loading</p>}
+      {error && <p role="alert" className="text-[15px] text-[var(--negative)]">{error}</p>}
+      {!scans && !error && <p className="text-[15px] text-[var(--text-muted)]">Loading</p>}
       {scans?.length === 0 && (
-        <p className={`${CARD} p-6 text-center text-[13px] text-[var(--text-secondary)]`}>
+        <p className={`${CARD} p-6 text-center text-[15px] text-[var(--text-secondary)]`}>
           No scans yet. Your first one will show up here
         </p>
       )}
@@ -117,13 +117,13 @@ export function HistoryView({ isAuditing, onOpen, onDeleted }: HistoryViewProps)
         {scans?.map((scan) => {
           const link = loadScanLink(scan.id);
           return (
-            <li key={scan.id} className={`${CARD} px-4 py-3 flex flex-wrap items-center justify-between gap-3`}>
+            <li key={scan.id} className={`${CARD} px-5 py-4 flex flex-wrap items-center justify-between gap-3`}>
               <div className="min-w-0 space-y-0.5">
-                <p className="text-[14px] font-medium">
+                <p className="text-[16px] font-semibold">
                   {PERSONAS.find((p) => p.id === scan.persona)?.label ?? scan.persona_label}
                   {scan.about && <span className="font-normal text-[var(--text-muted)]"> as {scan.about}</span>}
                 </p>
-                <p className="text-xs text-[var(--text-muted)] tabular-nums">
+                <p className="text-[13px] text-[var(--text-muted)] tabular-nums">
                   {[
                     formatTweetDate(scan.created_at),
                     `${scan.audited.toLocaleString()} tweets checked`,
@@ -133,9 +133,9 @@ export function HistoryView({ isAuditing, onOpen, onDeleted }: HistoryViewProps)
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
-                <p className="text-[13px] tabular-nums">
+                <p className="text-[15px] tabular-nums">
                   {scan.delete_first > 0 && (
-                    <span className="text-red-700 dark:text-red-300 font-medium">
+                    <span className="text-red-700 dark:text-red-300 font-semibold">
                       {scan.delete_first.toLocaleString()} to delete first,{" "}
                     </span>
                   )}
@@ -153,7 +153,7 @@ export function HistoryView({ isAuditing, onOpen, onDeleted }: HistoryViewProps)
                     {openingId === scan.id ? "Opening" : "See tweets"}
                   </button>
                 ) : (
-                  <span className="text-xs text-[var(--text-muted)]">Tweets are on another device</span>
+                  <span className="text-[13px] text-[var(--text-muted)]">Tweets are on another device</span>
                 )}
                 <button
                   type="button"
@@ -161,13 +161,13 @@ export function HistoryView({ isAuditing, onOpen, onDeleted }: HistoryViewProps)
                   onClick={() => void remove(scan)}
                   aria-label="Delete this scan"
                   title="Delete this scan"
-                  className="h-10 w-10 rounded-[8px] text-[var(--text-muted)] hover:text-[var(--negative)] disabled:opacity-40 inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                  className="h-11 w-11 rounded-[14px] text-[var(--text-muted)] hover:text-[var(--negative)] disabled:opacity-40 inline-flex items-center justify-center transition-colors duration-150 cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                 </button>
               </div>
               {missing?.id === scan.id && (
-                <p role="alert" className="w-full text-[13px] text-[var(--negative)]">
+                <p role="alert" className="w-full text-[15px] text-[var(--negative)]">
                   {missing.reason}
                 </p>
               )}

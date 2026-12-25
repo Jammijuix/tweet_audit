@@ -12,7 +12,7 @@ from scr.config import settings
 def _own_database(tmp_path, mocker):
     """Never touch the real database or paid services. Set TEST_DATABASE_URL to run the tests on Postgres."""
     for name, value in {"invite_code": "", "user_tweet_limit": 0, "app_env": "development",
-                        "llm_provider": "gemini", "llm_backups": "", "llm_api_key": "", "groq_api_key": "", "openai_api_key": "", "brevo_api_key": "", "email_from": "", "app_url": "", "render_external_url": ""}.items():
+                        "llm_provider": "gemini", "llm_backups": "", "llm_api_key": "", "groq_api_key": "", "openai_api_key": "", "brevo_api_key": "", "google_client_id": "", "google_client_secret": "", "email_from": "", "app_url": "", "render_external_url": ""}.items():
         mocker.patch.object(settings, name, value)
     accounts._failed_logins.clear()
     accounts._reset_requests.clear()
