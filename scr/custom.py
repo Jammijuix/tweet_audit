@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/custom")
 
 MAX_REQUESTS_PER_HOUR = 30
+MAX_WAIT_SECONDS = 25  # hosts give up on a request after 30
 _requests: dict[int, list[float]] = {}
 _live_notes: dict[int, list[float]] = {}
 _lock = threading.Lock()
@@ -56,8 +57,9 @@ def _limit_requests(user: User) -> None:
         _requests[user.id] = recent + [now]
 
 
-def understand_wish(text: str) -> CustomRules:
-    control = RunControl(kind="custom")
+def understand_wish(text: str, control: RunControl | None = None) -> CustomRules:
+    control = control or RunControl(kind="custom")
+    control.timeout = 12  # leaves time for a second try, or another AI
     raw = complete_json(UNDERSTAND_WISH, f"<wish>{text.replace('<', ' ').replace('>', ' ')}</wish>", control)
     logger.info("Custom rules usage: %s", control.usage())
     try:
@@ -81,10 +83,12 @@ async def make_rules(wish: Wish, user: User = Depends(current_user)) -> CustomRu
     if not routes():
         raise HTTPException(status_code=503, detail="The AI service is not set up yet.")
     _limit_requests(user)
+    control = RunControl(kind="custom")
     try:
-        return await asyncio.to_thread(understand_wish, wish.text)
+        return await asyncio.wait_for(asyncio.to_thread(understand_wish, wish.text, control), MAX_WAIT_SECONDS)
     except Exception as exc:
-        logger.error("Could not understand a custom wish: %s", str(exc)[:300])
+        control.cancelled.set()  # stop trying, since nobody is waiting for the answer
+        logger.error("Could not understand a custom wish: %s", str(exc)[:300] or type(exc).__name__)
         raise HTTPException(status_code=502, detail="The AI service is busy. Try again in a moment.")
 
 

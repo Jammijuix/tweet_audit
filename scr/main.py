@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -30,6 +31,7 @@ from scr.models import BatchAuditRequest
 from scr.persona import AUDIT_PERSONAS, CUSTOM
 from scr.throttle import RunControl, SharedLimits
 from scr.tweet_text import compact_text
+from scr.web_address import OneAddress
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -37,12 +39,18 @@ logger = logging.getLogger(__name__)
 # The built website, served by this same app when hosted so login cookies work on every phone.
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend" / "out"
 SERVE_FRONTEND = settings.is_production and FRONTEND_DIR.is_dir()
+SHUTDOWN_SECONDS = 10  # on top of the 15 in the Dockerfile, and under the 30 hosts allow
+_open_scans: set[int] = set()  # scans whose results and costs are not saved yet
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await asyncio.to_thread(db.connect)
     yield
+    # The host is restarting us: let scans that were cut off save their results first.
+    give_up = time.monotonic() + SHUTDOWN_SECONDS
+    while _open_scans and time.monotonic() < give_up:
+        await asyncio.sleep(0.1)
     await asyncio.to_thread(ai_usage.save)
 
 
@@ -64,6 +72,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"]
 )
+
+app.add_middleware(OneAddress)
 
 @app.get("/")
 async def root():
@@ -119,6 +129,7 @@ MAX_BATCH_SIZE = 50
 MAX_STREAM_TWEETS = 25_000
 MAX_CONSECUTIVE_FAILURES = 3
 INITIAL_CONCURRENCY = 8
+HEARTBEAT_SECONDS = 15  # hosts cut connections that stay silent for 30 seconds
 
 
 def _flagged_payload(tweets, results_by_id, username: str) -> list[dict]:
@@ -246,6 +257,7 @@ async def audit_tweets_stream(payload: BatchAuditRequest, user: db.User = Depend
             except Exception:
                 logger.exception("Could not save the usage of scan %s", scan.id)
             ai_usage.save()
+            _open_scans.discard(id(control))
 
         def start_batches():
             limit = min(allowed, shared_limits.fair_share(shared_concurrency))
@@ -256,6 +268,7 @@ async def audit_tweets_stream(payload: BatchAuditRequest, user: db.User = Depend
                 )
                 running[future] = batch
 
+        _open_scans.add(id(control))
         try:
             if nothing_to_judge:
                 counts["audited"] += len(nothing_to_judge)
@@ -264,7 +277,11 @@ async def audit_tweets_stream(payload: BatchAuditRequest, user: db.User = Depend
                 ) + "\n"
             start_batches()
             while running:
-                done, _ = await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
+                done, _ = await asyncio.wait(
+                    running, timeout=HEARTBEAT_SECONDS, return_when=asyncio.FIRST_COMPLETED
+                )
+                if not done:
+                    yield "\n"  # the browser skips blank lines
                 for future in done:
                     batch = running.pop(future)
                     try:

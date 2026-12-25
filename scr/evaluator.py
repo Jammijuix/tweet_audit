@@ -276,7 +276,7 @@ def _post_with_retries(
         can_retry = attempt < max_retries - 1
         control.before_request(control.estimate_tokens(chars))
         try:
-            resp = _session.post(endpoint, headers=headers, json=body, timeout=30 if control.quick else 60)
+            resp = _session.post(endpoint, headers=headers, json=body, timeout=control.timeout)
         except (requests.ConnectionError, requests.Timeout) as exc:
             if not can_retry:
                 raise
